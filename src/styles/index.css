@@ -1,0 +1,113 @@
+@import 'tailwindcss';
+
+/*
+ * Jacarandá e marfim. O fundo é um tom médio-escuro de madeira, e não preto, para que
+ * o lado das brancas (marfim) e o das pretas (ébano) apareçam os dois sobre ele.
+ * Cor viva fica reservada para a qualidade dos lances e para o foco.
+ */
+/* Só fontes instaladas: as figuras das peças ficam maiores que o texto ao redor. */
+@font-face {
+  font-family: Figurinas;
+  src: local('DejaVu Sans'), local('DejaVuSans'), local('Segoe UI Symbol'), local('Apple Symbols');
+  unicode-range: U+2654-2659;
+  size-adjust: 118%;
+}
+
+@theme static {
+  --color-*: initial;
+  --color-ground: #2c1b27;
+  --color-raised: #3b2734;
+  --color-sunken: #21131d;
+  --color-line: #594252;
+  --color-edge: #9c7c8e; /* contorno de controles: >= 3:1 sobre o fundo */
+  --color-ink: #f3e9e2;
+  --color-muted: #cdb8c2;
+
+  --color-ivory: #eadbd0; /* brancas */
+  --color-ebony: #120a10; /* pretas */
+  --color-board-light: #eadbd0;
+  --color-board-dark: #a07388;
+  --color-cloth: #7a586b; /* fundo do gráfico: contrasta >= 3:1 com marfim e ébano */
+
+  --color-best: #7ad3c6;
+  --color-good: #c3b1d6;
+  --color-inaccuracy: #ffe58a;
+  --color-mistake: #f59b3c;
+  --color-blunder: #ff567c;
+
+  --color-focus: #8fd3ff;
+
+  --font-display:
+    Figurinas, Superclarendon, 'Bookman Old Style', 'URW Bookman', 'URW Bookman L', 'Georgia Pro',
+    Georgia, serif;
+  --font-sans:
+    Figurinas, Seravek, 'Gill Sans Nova', Cantarell, Ubuntu, Calibri, 'Noto Sans', 'DejaVu Sans',
+    'Segoe UI Symbol', 'Apple Symbols', sans-serif;
+
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 2.125rem;
+  --text-2xl--line-height: 1.15;
+
+  --radius-*: initial;
+  --radius-sm: 2px; /* marcas e casas */
+  --radius-md: 5px; /* controles */
+  --radius-lg: 10px; /* diálogo */
+}
+
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    color-scheme: dark;
+    font-family: var(--font-sans);
+    scrollbar-color: var(--color-edge) transparent;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Barra de avaliação + tabuleiro. Ajuste --board-room com a altura do que divide a tela com ele. */
+@utility board-stage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  width: 100%;
+  max-width: calc(max(16rem, 100dvh - var(--board-room, 8rem)) + 3.25rem);
+  /* A barra termina na última fileira, sem descer até as letras das colunas. */
+  & > :first-child {
+    margin-bottom: 1.25rem;
+  }
+}
