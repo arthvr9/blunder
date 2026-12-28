@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 import express, { type ErrorRequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 
 import { getGames, getMonths, HttpError } from './chesscom';
@@ -34,6 +35,19 @@ const onError: ErrorRequestHandler = (error, _req, res, next) => {
 export function createApp(dist?: string) {
   const app = express();
   app.disable('x-powered-by');
+  // O IP de quem visita chega pelo Caddy, que roda na mesma máquina ou na rede do Docker.
+  app.set('trust proxy', ['loopback', 'uniquelocal']);
+
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 60_000,
+      limit: 60,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      message: { error: 'Muitas buscas seguidas. Espere um minuto e tente de novo.' },
+    }),
+  );
 
   app.get('/api/players/:username/months', async (req, res) => {
     res.json({ months: await getMonths(validUser(req.params.username)) });

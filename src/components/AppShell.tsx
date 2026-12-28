@@ -11,8 +11,9 @@ const LINKS = [
 ];
 
 const LEGAL = [
-  { label: 'Termos de uso', file: 'termos.md' },
-  { label: 'Privacidade', file: 'privacidade.md' },
+  { label: 'Termos de uso', path: '/blob/main/docs/termos.md' },
+  { label: 'Privacidade', path: '/blob/main/docs/privacidade.md' },
+  { label: 'Código-fonte', path: '' },
 ];
 
 export function AppShell() {
@@ -73,10 +74,10 @@ export function AppShell() {
         <Outlet />
       </main>
       <footer className="mx-auto flex max-w-[100rem] flex-wrap gap-x-6 px-4 pt-6 pb-4 text-sm text-muted md:px-6">
-        {LEGAL.map(({ label, file }) => (
+        {LEGAL.map(({ label, path }) => (
           <a
-            key={file}
-            href={`https://github.com/arthvr9/blunder/blob/main/docs/${file}`}
+            key={label}
+            href={`https://github.com/arthvr9/blunder${path}`}
             target="_blank"
             rel="noreferrer"
             className="py-1 underline underline-offset-4 hover:text-ink"

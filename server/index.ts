@@ -13,10 +13,13 @@ if (dist && !existsSync(dist)) {
   console.warn(`A pasta ${dist} não existe. Rode "npm run build" para compilar o front.`);
 }
 
-createApp(dist).listen(port, '127.0.0.1', (error) => {
+// No contêiner precisa ser 0.0.0.0; fora dele, só esta máquina alcança.
+const host = process.env.HOST || '127.0.0.1';
+
+createApp(dist).listen(port, host, (error) => {
   if (error) {
     console.error(`Não foi possível abrir a porta ${port}: ${error.message}`);
     process.exit(1);
   }
-  console.log(`Servidor em http://127.0.0.1:${port}`);
+  console.log(`Servidor em http://${host}:${port}`);
 });

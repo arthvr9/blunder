@@ -14,7 +14,8 @@ const TIMEOUT_MS = 15_000;
 const CONTACT = process.env.CHESSCOM_CONTACT;
 const USER_AGENT = `chess-reviewer/0.1${CONTACT ? ` (contact: ${CONTACT})` : ''}`;
 const MINUTE = 60_000;
-const MAX_CACHED = 60;
+const MAX_CACHED = 20; // um mês cheio passa de 3 MB
+const MAX_WAITING = 20;
 
 export class HttpError extends Error {
   constructor(
@@ -50,6 +51,7 @@ async function download(url: string): Promise<unknown> {
 
 const cache = new Map<string, { value: unknown; expires: number }>();
 let queue: Promise<unknown> = Promise.resolve();
+let waiting = 0;
 
 /** Cache em memória + fila: o chess.com limita chamadas paralelas, então vai uma por vez. */
 async function load<T>(url: string, ttl: number, parse: (body: unknown) => T): Promise<T> {
@@ -69,7 +71,11 @@ async function load<T>(url: string, ttl: number, parse: (body: unknown) => T): P
   };
   const hit = cached();
   if (hit) return hit;
-  const result = queue.then(run);
+  if (waiting >= MAX_WAITING) {
+    throw new HttpError(503, 'Tem muita gente buscando partidas agora. Tente de novo em instantes.');
+  }
+  waiting++;
+  const result = queue.then(run).finally(() => waiting--);
   queue = result.catch(() => undefined);
   return result;
 }

@@ -142,3 +142,35 @@ test('rota desconhecida da API é 404 JSON e front ausente é avisado', async ()
   expect(page.status).toBe(503);
   expect(await page.text()).toContain('npm run build');
 });
+
+test('limita buscas por visitante, e não todo mundo junto', async () => {
+  const from = (ip: string) =>
+    realFetch(`${base}/api/players/${encodeURIComponent('nome inválido')}/months`, {
+      headers: { 'X-Forwarded-For': ip },
+    });
+  for (let i = 0; i < 60; i++) expect((await from('203.0.113.7')).status).toBe(400);
+  const blocked = await from('203.0.113.7');
+  expect(blocked.status).toBe(429);
+  expect(await blocked.json()).toEqual({ error: expect.stringContaining('Espere um minuto') });
+  expect((await from('203.0.113.8')).status).toBe(400);
+});
+
+test('recusa buscas novas quando a fila do chess.com está cheia', async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  upstream.mockImplementation(async () => {
+    await gate;
+    return Response.json({ archives: [] });
+  });
+  const statusOf = async (n: number) =>
+    (
+      await realFetch(`${base}/api/players/fila${n}/months`, {
+        headers: { 'X-Forwarded-For': '203.0.113.9' },
+      })
+    ).status;
+  const queued = Array.from({ length: 20 }, (_, n) => statusOf(n));
+  await vi.waitFor(async () => expect(await statusOf(99)).toBe(503));
+  release();
+  expect(new Set(await Promise.all(queued))).toEqual(new Set([200]));
+  expect(await statusOf(100)).toBe(200);
+});

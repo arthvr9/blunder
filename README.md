@@ -43,18 +43,20 @@ the explanations are plain hand-written rules on top of what the engine says, no
 
 ## putting it on a server
 
-it runs fine on a weak vps, it used under 200 mb of ram when i tested it.
-
-it only listens on `127.0.0.1`, so put caddy or nginx with https in front of it. if it's just for you, add a password too.
-
-build it on your machine and send over `dist`, `server`, `src`, `package.json` and `package-lock.json`. then:
+it runs fine on a weak vps, it used under 200 mb of ram when i tested it. you need docker, caddy and a domain pointing to your server.
 
 ```bash
-npm ci --omit=dev
-CHESSCOM_CONTACT=your_username npm start
+git clone https://github.com/arthvr9/blunder.git
+cd blunder
+echo "CHESSCOM_CONTACT=your_username" > .env
+docker compose up -d --build
 ```
 
-chess.com wants a contact from whoever uses their api, that's what `CHESSCOM_CONTACT` is for (your username there or an email). use `PORT` if you want another port.
+chess.com wants a contact from whoever uses their api, that's what `CHESSCOM_CONTACT` is for (your username there or an email).
+
+the container only listens on `127.0.0.1:3001`, caddy is what faces the internet and handles https. there's a [Caddyfile](Caddyfile) ready to go, just swap the domain. searches are limited to 60 per minute per visitor, so nobody gets to hammer chess.com through your server.
+
+to update: `git pull && docker compose up -d --build`
 
 ## credits
 
