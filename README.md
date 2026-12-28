@@ -18,6 +18,7 @@ it's live at [blunder.lat](https://blunder.lat), in english and portuguese.
 - **guesses the rating you played at** in that one game. it's a guess, one game says very little, so it comes with a range
 - **has a coach to play against**, as weak or strong as you want. if you mess up badly it stops, explains and lets you take the move back
 - **turns your own mistakes into puzzles**, so you can stop making the same ones (in theory)
+- **lets you draw arrows on the board**, right click and drag to plan your next moves. left click clears them
 - **exports the game as pgn**, with the marks, evals and comments, so you can open it on lichess or wherever
 
 you can also pick up any position from a game and keep playing it against the coach, or paste a pgn if the game isn't from chess.com.

@@ -103,6 +103,11 @@ export function Board({
     null,
   );
 
+  // Setas do usuário, feitas com o botão direito. Valem só para a posição em que nasceram.
+  const [drawn, setDrawn] = useState<{ fen: string; arrows: BoardArrow[] }>({ fen, arrows: [] });
+  const [drawing, setDrawing] = useState<{ from: Square; to: Square | null } | null>(null);
+  const userArrows = drawn.fen === fen ? drawn.arrows : [];
+
   const [stage, setStage] = useState(() => ({ fen, pieces: movePieces([], fen) }));
   if (stage.fen !== fen) {
     setStage({ fen, pieces: movePieces(stage.pieces, fen, lastMove, wantsMotion()) });
@@ -161,10 +166,25 @@ export function Board({
     return onMove?.({ from, to }) ?? false;
   };
 
+  /** Repetir uma seta apaga a que já existia. */
+  const toggleArrow = (from: string, to: string) => {
+    const others = userArrows.filter((arrow) => arrow.from !== from || arrow.to !== to);
+    const isNew = others.length === userArrows.length;
+    setDrawn({ fen, arrows: isNew ? [...others, { from, to }] : others });
+  };
+
   const press = (event: PointerEvent) => {
-    if (!interactive || event.button !== 0 || !event.isPrimary) return;
+    if (!event.isPrimary) return;
     const square = squareUnder(event);
     if (!square) return;
+    if (event.button === 2) {
+      setDrawing({ from: square, to: null });
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
+    if (event.button !== 0) return;
+    if (userArrows.length > 0) setDrawn({ fen, arrows: [] });
+    if (!interactive) return;
     if (selected && targetSquares.includes(square)) {
       play(selected, square);
       return;
@@ -182,6 +202,11 @@ export function Board({
   };
 
   const pull = (event: PointerEvent) => {
+    if (drawing) {
+      const to = squareUnder(event);
+      if (to !== drawing.to) setDrawing({ ...drawing, to });
+      return;
+    }
     const held = drag.current;
     if (!held) return;
     const [x, y] = [event.clientX - held.x, event.clientY - held.y];
@@ -197,6 +222,12 @@ export function Board({
   };
 
   const release = (event: PointerEvent) => {
+    if (drawing) {
+      setDrawing(null);
+      const to = event.type === 'pointerup' ? squareUnder(event) : null;
+      if (to && to !== drawing.from) toggleArrow(drawing.from, to);
+      return;
+    }
     const held = drag.current;
     drag.current = null;
     if (!held?.far) return;
@@ -245,6 +276,7 @@ export function Board({
         onPointerMove={pull}
         onPointerUp={release}
         onPointerCancel={release}
+        onContextMenu={(event) => event.preventDefault()}
         className={`@container relative isolate aspect-square bg-board-light select-none ${interactive ? 'touch-none' : ''}`}
       >
         <svg viewBox="0 0 8 8" className="absolute inset-0 size-full" shapeRendering="crispEdges">
@@ -309,6 +341,26 @@ export function Board({
                 flipped={flipped}
               />
             ))}
+          </svg>
+        )}
+        {(userArrows.length > 0 || drawing) && (
+          <svg
+            viewBox="0 0 8 8"
+            className="pointer-events-none absolute inset-0 z-20 size-full opacity-85 [&_path]:animate-none"
+          >
+            {[...userArrows, ...(drawing ? [drawing] : [])].map(
+              ({ from, to }, index) =>
+                to &&
+                to !== from && (
+                  <Arrow
+                    key={index}
+                    from={from}
+                    to={to}
+                    color="var(--color-focus)"
+                    flipped={flipped}
+                  />
+                ),
+            )}
           </svg>
         )}
         {quality && lastMove && (
