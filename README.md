@@ -58,6 +58,12 @@ the container only listens on `127.0.0.1:3001`, caddy is what faces the internet
 
 to update: `git pull && docker compose up -d --build`
 
+### auto deploy
+
+every push to `main` runs the tests and, if they pass, github tells my vps to update itself. if the new version doesn't come up healthy, it goes back to the previous one. pull requests only run the tests, they never touch the server.
+
+if you want that on your fork: change the repo and domain in [ci.yml](.github/workflows/ci.yml), put [deploy.sh](scripts/deploy.sh) on your server as `/usr/local/bin/blunder-deploy`, lock an ssh key to it in `authorized_keys` (`restrict,command="/usr/local/bin/blunder-deploy" ssh-ed25519 ...`) and save `DEPLOY_KEY` and `DEPLOY_KNOWN_HOSTS` as secrets in an environment called `production`.
+
 ## credits
 
 [stockfish](https://stockfishchess.org) through [stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js) and [react-chessboard](https://github.com/Clariity/react-chessboard). sounds are from [100 cc0 sfx](https://opengameart.org/content/100-cc0-sfx) by rubberduck.
