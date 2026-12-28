@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="blunder">
+  <!-- "??" é a notação de xadrez para erro grave. Os pontos são peões, e um deles caiu. -->
+  <defs>
+    <path id="gancho" d="M-57 0a57 57 0 1 1 86 49C8 61 0 72 0 97" fill="none" stroke-width="54"/>
+    <path id="peao" d="M-40 46v-13c15-9 22-19 25-35a27 27 0 1 1 30 0c3 16 10 26 25 35v13z" stroke-width="10" stroke-linejoin="round"/>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#2c1b27"/>
+  <g fill="#eadbd0" stroke="#eadbd0">
+    <use href="#gancho" x="160" y="168"/>
+    <use href="#peao" transform="translate(160 366) scale(1.2)"/>
+  </g>
+  <g fill="#ff567c" stroke="#ff567c">
+    <use href="#gancho" x="352" y="168"/>
+    <use href="#peao" transform="translate(357 381) rotate(101) scale(1.2)"/>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
+<img src="public/logo.svg" width="96" alt="blunder logo: two question marks with chess pawns for dots, one of them knocked over">
+
 # blunder
 
 you lost the game. blunder shows you which move did it, why, and what you could've played instead.
@@ -59,3 +61,5 @@ chess.com wants a contact from whoever uses their api, that's what `CHESSCOM_CON
 [stockfish](https://stockfishchess.org) through [stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js) and [react-chessboard](https://github.com/Clariity/react-chessboard). sounds are from [100 cc0 sfx](https://opengameart.org/content/100-cc0-sfx) by rubberduck.
 
 not affiliated with chess.com in any way. licensed under [gpl-3.0](LICENSE).
+
+the boring stuff: [terms](docs/termos.md#terms-of-service) and [privacy](docs/privacidade.md#privacy-policy).

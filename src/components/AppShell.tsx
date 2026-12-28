@@ -10,6 +10,11 @@ const LINKS = [
   { to: '/treino', label: 'Treino', piece: 'P' },
 ];
 
+const LEGAL = [
+  { label: 'Termos de uso', file: 'termos.md' },
+  { label: 'Privacidade', file: 'privacidade.md' },
+];
+
 export function AppShell() {
   const { pathname } = useLocation();
   const [sounds, setSounds] = useState(soundsOn);
@@ -67,6 +72,19 @@ export function AppShell() {
       <main id="conteudo" tabIndex={-1} className="mx-auto max-w-[100rem] p-4 outline-none md:p-6">
         <Outlet />
       </main>
+      <footer className="mx-auto flex max-w-[100rem] flex-wrap gap-x-6 px-4 pt-6 pb-4 text-sm text-muted md:px-6">
+        {LEGAL.map(({ label, file }) => (
+          <a
+            key={file}
+            href={`https://github.com/arthvr9/blunder/blob/main/docs/${file}`}
+            target="_blank"
+            rel="noreferrer"
+            className="py-1 underline underline-offset-4 hover:text-ink"
+          >
+            {label}
+          </a>
+        ))}
+      </footer>
       <ScrollRestoration />
     </div>
   );
