@@ -1,23 +1,25 @@
-# Blunder
+# blunder
 
-Você perdeu a partida. O Blunder mostra em que lance, por quê, e o que dava para ter jogado.
+you lost the game. blunder shows you which move did it, why, and what you could've played instead.
 
-Ele busca suas partidas no chess.com, analisa cada lance com o Stockfish e explica os erros em português, sem supor que você já fala xadrezês.
+it grabs your games from chess.com, runs every move through stockfish and explains your mistakes like a normal person would. i'm a beginner myself, so no fancy chess talk.
 
-![Tela de análise com tabuleiro, gráfico de vantagem e comentário do lance](docs/analise.png)
+heads up: the app itself is in portuguese for now.
 
-## O que tem aqui
+![analysis screen with the board, the advantage chart and a comment about the move](docs/analise.png)
 
-- **Análise lance a lance**, com comentário, dica e até três alternativas desenhadas no tabuleiro.
-- **Gráfico de vantagem**, para ver quem estava melhor e em que momento a partida virou.
-- **Coach**, um adversário de força ajustável. Se você erra feio, ele para, explica e deixa voltar o lance.
-- **Treino** com os seus próprios erros, transformados em exercícios.
+## what it does
 
-A partir de qualquer posição analisada dá para continuar jogando contra o coach. Também dá para colar um PGN, se a partida não for do chess.com.
+- **goes through every move**, with a comment, a tip and up to three better options drawn on the board
+- **shows who was winning and when**, so you can see exactly where it all went wrong
+- **has a coach to play against**, as weak or strong as you want. if you mess up badly it stops, explains and lets you take the move back
+- **turns your own mistakes into puzzles**, so you can stop making the same ones (in theory)
 
-## Rodando
+you can also pick up any position from a game and keep playing it against the coach, or paste a pgn if the game isn't from chess.com.
 
-Precisa do Node 24.
+## running it
+
+you need node 24.
 
 ```bash
 git clone https://github.com/arthvr9/blunder.git
@@ -27,31 +29,33 @@ npm run build
 npm start
 ```
 
-Abra http://127.0.0.1:3001 e digite seu usuário do chess.com. Não pede senha: as partidas de lá são públicas.
+open http://127.0.0.1:3001 and type your chess.com username. no password or anything, games there are public.
 
-Para mexer no código, `npm run dev` abre em http://127.0.0.1:5173 e `npm test` roda os testes.
+wanna mess with the code? `npm run dev` runs on http://127.0.0.1:5173 and `npm test` runs the tests.
 
-## Como funciona
+## how it works
 
-O Stockfish roda no seu navegador, então quem faz força é o seu computador. O servidor é pequeno: entrega a página e conversa com a API do chess.com. Análises e progresso ficam salvos no navegador, sem conta e sem banco de dados. Se você limpar os dados do site, eles vão junto.
+stockfish runs in your browser, so your computer does the heavy lifting. the server is tiny, it just serves the page and talks to the chess.com api. your analyses are saved in the browser: no account, no database. clear the site data and they're gone though.
 
-As explicações são regras escritas à mão em cima da análise da engine, sem IA generativa. Às vezes sai um "piora a posição" meio vago. Se topar com um desses, abra uma issue com a posição.
+the explanations are plain hand-written rules on top of what the engine says, no ai chatbot behind them. sometimes you'll get a lazy "this makes your position worse" kind of comment. if you see one, open an issue with the position and i'll take a look.
 
-## Num servidor
+## putting it on a server
 
-O app escuta só em `127.0.0.1`. Ponha um Caddy ou nginx com HTTPS na frente e, se for só para você, uma senha também.
+it runs fine on a weak vps, it used under 200 mb of ram when i tested it.
 
-Depois do build, o servidor precisa apenas de `dist`, `server`, `src`, `package.json` e `package-lock.json`:
+it only listens on `127.0.0.1`, so put caddy or nginx with https in front of it. if it's just for you, add a password too.
+
+build it on your machine and send over `dist`, `server`, `src`, `package.json` and `package-lock.json`. then:
 
 ```bash
 npm ci --omit=dev
-CHESSCOM_CONTACT=seu_usuario npm start
+CHESSCOM_CONTACT=your_username npm start
 ```
 
-O chess.com pede um contato de quem usa a API, e é para isso que serve o `CHESSCOM_CONTACT` (usuário de lá ou e-mail). Para trocar a porta, use `PORT`.
+chess.com wants a contact from whoever uses their api, that's what `CHESSCOM_CONTACT` is for (your username there or an email). use `PORT` if you want another port.
 
-## Créditos
+## credits
 
-[Stockfish](https://stockfishchess.org), via [stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js) e [react-chessboard](https://github.com/Clariity/react-chessboard). Os sons vêm do pacote [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx).
+[stockfish](https://stockfishchess.org) through [stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js) and [react-chessboard](https://github.com/Clariity/react-chessboard). sounds are from [100 cc0 sfx](https://opengameart.org/content/100-cc0-sfx) by rubberduck.
 
-Projeto independente, sem vínculo com o chess.com. Licença [GPL-3.0](LICENSE).
+not affiliated with chess.com in any way. licensed under [gpl-3.0](LICENSE).
