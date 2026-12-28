@@ -1,4 +1,6 @@
 // Contratos compartilhados. Mudanças aqui passam pelo tech lead.
+import type { Localized } from './i18n';
+
 export type Color = 'w' | 'b';
 
 /** Sempre do ponto de vista das BRANCAS. Mate: `moves` até o mate (0 = já é mate) e quem vence. */
@@ -19,7 +21,7 @@ export type Game = {
   white: Player;
   black: Player;
   result: '1-0' | '0-1' | '1/2-1/2' | '*';
-  termination: string | null;
+  termination: Localized | null;
   timeClass: TimeClass | null;
   timeControl: string | null;
   endTime: number; // epoch em ms
@@ -27,7 +29,32 @@ export type Game = {
   eco: string | null;
 };
 
-export type MoveQuality = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+/**
+ * Da melhor para a pior:
+ * - brilliant (!!): sacrifício correto, que não era óbvio nem desnecessário
+ * - great (!): o único lance bom da posição, e difícil o bastante para merecer destaque
+ * - tricky (!?): lance bom que arma uma cilada: a resposta que parece natural perde bastante
+ * - best: a primeira escolha da engine, ou equivalente
+ * - good: perde muito pouco
+ * - book: lance de teoria de abertura
+ * - inaccuracy (?!), mistake (?), blunder (??): perda crescente de chance de vitória
+ * - miss: o adversário errou e o lance deixou a chance passar, sem piorar a própria posição
+ */
+export type MoveQuality =
+  | 'brilliant'
+  | 'great'
+  | 'tricky'
+  | 'best'
+  | 'good'
+  | 'book'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'miss'
+  | 'blunder';
+
+/** Erros que contam nas dicas, no gráfico, no "próximo erro" e no treino. */
+export const isError = (quality: MoveQuality): boolean =>
+  quality === 'mistake' || quality === 'miss' || quality === 'blunder';
 
 export type Alternative = { san: string; uci: string; score: Score; pvSan: string[] };
 
@@ -45,15 +72,22 @@ export type MoveReview = {
   accuracy: number; // 0–100
   quality: MoveQuality;
   alternatives: Alternative[]; // melhores opções da engine; [0] é o melhor lance
-  comment: string; // o que o lance fez/perdeu, pt-BR
-  tip: string | null; // dica prática quando houve erro
+  comment: Localized; // o que o lance fez ou perdeu
+  tip: Localized | null; // dica prática quando houve erro
   clockSeconds: number | null;
 };
 
 /** Trecho contíguo em que um lado esteve melhor. Plies inclusivos. */
 export type AdvantageSpan = { from: number; to: number; side: Color | 'equal' };
 
+/** Força com que alguém jogou ESTA partida, estimada só pelos lances. A faixa é o erro típico. */
+export type RatingEstimate = { value: number; low: number; high: number };
+
+/** Muda quando classificação ou textos mudam: análises de outra versão são descartadas e refeitas. */
+export const REVIEW_VERSION = 2;
+
 export type GameReview = {
+  version: number;
   gameId: string;
   depth: number;
   analyzedAt: number;
@@ -61,11 +95,12 @@ export type GameReview = {
   initialScore: Score;
   moves: MoveReview[];
   accuracy: Record<Color, number>;
+  rating: Record<Color, RatingEstimate | null>; // null: partida curta demais para estimar
   counts: Record<Color, Record<MoveQuality, number>>;
   spans: AdvantageSpan[];
   turningPoints: number[]; // plies com as maiores viradas, em ordem cronológica
-  summary: string;
-  tips: Record<Color, string[]>; // dicas de melhoria da partida inteira
+  summary: Localized;
+  tips: Record<Color, Localized[]>; // dicas de melhoria da partida inteira
 };
 
 /** Erro do próprio usuário transformado em exercício. */

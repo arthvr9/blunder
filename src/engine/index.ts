@@ -1,11 +1,17 @@
 // API pública da engine. As telas importam SÓ daqui.
+import { AppError, both } from '@/i18n';
 import type { Game, GameReview, MoveReview, PositionEval } from '@/types';
 
-import { buildReview, correctEval, loadFen, parseGame, reviewMove, terminalEval } from './analysis';
+import { buildReview, correctEval, loadFen, missingProbes, parseGame, reviewMove, terminalEval } from './analysis';
+import { playLine } from './board';
 import { MIN_ENGINE_ELO, pickHumanMove } from './coach';
-import { playLine } from './explain';
+import { loadBook } from './openings';
 import { Pool } from './pool';
+import { findSpecial } from './special';
+import { picker } from './text';
 import { abortError } from './uci';
+
+export { type Opening, openingOf } from './openings';
 
 export type EvaluateOptions = { depth?: number; multiPv?: number; signal?: AbortSignal };
 export type AnalyzeOptions = {
@@ -35,7 +41,7 @@ async function evaluateOn(pool: Pool, fen: string, options: EvaluateOptions): Pr
   const request = { fen, go: `depth ${depth}`, maxNodes: maxNodes(depth), multiPv: lineCount, elo: null };
   const result = await pool.run(request, signal);
   const best = result.lines[0];
-  if (!best) throw new Error('O Stockfish terminou sem avaliar a posição.');
+  if (!best) throw new AppError(both('O Stockfish terminou sem avaliar a posição.', 'Stockfish finished without evaluating the position.'));
   return { fen, depth: result.depth, score: best.score, lines: result.lines.slice(0, multiPv) };
 }
 
@@ -70,7 +76,13 @@ export async function analyzeGame(game: Game, options: AnalyzeOptions = {}): Pro
         return result;
       }),
     );
-    return buildReview(game, parsed, evals, depth);
+    const missing = await missingProbes(parsed, evals, signal);
+    const [book, probes] = await Promise.all([
+      loadBook(),
+      Promise.all(missing.map((fen) => evaluateOn(batch, fen, { depth, signal }))),
+    ]);
+    const known = new Map(probes.map((probe) => [probe.fen, probe]));
+    return await buildReview(game, parsed, evals, depth, book, { known }, signal);
   } catch (error) {
     failure.abort();
     throw error;
@@ -85,16 +97,22 @@ export async function judgeMove(
 ): Promise<MoveReview> {
   loadFen(fenBefore);
   const move = playLine(fenBefore, [uci])[0];
-  if (!move) throw new Error(`Lance ilegal nesta posição: ${uci}.`);
+  if (!move) throw new AppError(both(`Lance ilegal nesta posição: ${uci}.`, `Illegal move in this position: ${uci}.`));
   const after = await evaluate(move.after, options);
   const before = correctEval(await evaluate(fenBefore, options), move, after);
-  return reviewMove({ move, before, after, ply: 1, clockSeconds: null, previous: null }).review;
+  const missing = new Set<string>();
+  findSpecial({ move, before, after, previous: null }, { known: new Map(), missing });
+  const probes = await Promise.all([...missing].map((fen) => evaluate(fen, options)));
+  const known = new Map(probes.map((probe) => [probe.fen, probe]));
+  // O número do lance reveza as frases ao longo de uma partida com o coach.
+  const pick = picker(loadFen(fenBefore).moveNumber());
+  return reviewMove({ move, before, after, book: await loadBook(), probes: { known }, pick }).review;
 }
 
 /** Lance do coach para a força pedida (nível aproximado, 100–2800). Retorna UCI. */
 export async function chooseMove(fen: string, elo: number, signal?: AbortSignal): Promise<string> {
   const chess = loadFen(fen);
-  if (chess.moves().length === 0) throw new Error('A partida já terminou: não há lance a escolher.');
+  if (chess.moves().length === 0) throw new AppError(both('A partida já terminou: não há lance a escolher.', 'The game is over: there is no move to choose.'));
   if (elo >= MIN_ENGINE_ELO) {
     const limited = { fen, go: 'movetime 400', multiPv: 1, elo: Math.min(2800, Math.round(elo)) };
     return (await interactive.run(limited, signal)).bestMove;

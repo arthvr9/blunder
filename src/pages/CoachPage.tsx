@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { buttonClass } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
+import { t, useLang } from '@/i18n';
 import type { Color } from '@/types';
 
 import { CoachGame } from './coach/CoachGame';
@@ -11,6 +12,7 @@ import { CoachSetup } from './coach/CoachSetup';
 import { describeOutcome, newGame, outcomeOf, readFen } from './coach/game';
 
 function CoachContent() {
+  useLang();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [color, setColor] = useState<Color | null>(null);
@@ -24,17 +26,17 @@ function CoachContent() {
   }
 
   const newGameLink = (
-    <Link to="/coach" className={buttonClass()}>
-      Começar uma partida nova
+    <Link to="/coach" viewTransition className={buttonClass('primary')}>
+      {t('Começar uma partida nova', 'Start a new game')}
     </Link>
   );
   const start = readFen(fenParam);
   if ('error' in start) {
     return (
-      <div className="grid gap-6">
-        <h1 className="text-2xl">Coach</h1>
-        <Notice kind="error" title="Posição inválida" action={newGameLink}>
-          {start.error}
+      <div className="pt-6">
+        <h1 className="sr-only">Coach</h1>
+        <Notice kind="error" title={t('Esta posição não vale', 'This position isn’t valid')} action={newGameLink}>
+          {t(start.error)}
         </Notice>
       </div>
     );
@@ -45,10 +47,14 @@ function CoachContent() {
   const outcome = outcomeOf(game);
   if (outcome) {
     return (
-      <div className="grid gap-6">
-        <h1 className="text-2xl">Coach</h1>
-        <Notice kind="info" title="Nesta posição a partida já acabou" action={newGameLink}>
-          {describeOutcome(outcome, game).title}.
+      <div className="pt-6">
+        <h1 className="sr-only">Coach</h1>
+        <Notice
+          kind="info"
+          title={t('Nesta posição a partida já acabou', 'The game is already over here')}
+          action={newGameLink}
+        >
+          {t(describeOutcome(outcome, game).title)}.
         </Notice>
       </div>
     );
@@ -58,7 +64,7 @@ function CoachContent() {
       key={`${start.fen} ${userColor}`}
       startFen={start.fen}
       userColor={userColor}
-      onLeave={() => void navigate('/coach')}
+      onLeave={() => void navigate('/coach', { viewTransition: true })}
     />
   );
 }

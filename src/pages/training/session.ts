@@ -1,4 +1,5 @@
-import type { Exercise, ExerciseProgress, MoveReview } from '@/types';
+import { both, type Localized } from '@/i18n';
+import { isError, type Exercise, type ExerciseProgress, type MoveReview } from '@/types';
 
 export type TrainingItem = { exercise: Exercise; progress: ExerciseProgress };
 
@@ -21,21 +22,20 @@ export function buildSession(items: TrainingItem[]): Exercise[] {
     .map(({ exercise }) => exercise);
 }
 
-/** Tira do comentário as frases que entregam o melhor lance. "em d4" é casa, não lance. */
-export function withoutSpoilers(comment: string, answers: string[]): string {
-  return comment
-    .split(/(?<=\.)\s+/)
-    .filter(
-      (sentence) =>
-        !answers.some((san) =>
-          new RegExp(`(?<!\\bem )(?<!\\w)${san.replace(/[+#]$/, '')}(?!\\w)`).test(
-            sentence,
-          ),
-        ),
-    )
-    .join(' ');
+/**
+ * Como a posição estava antes do erro. O comentário da análise cita o melhor lance, então ele só
+ * aparece depois da resposta; até lá, o enunciado sai dos números. Também não conta que havia mate.
+ */
+export function situation({ winBefore, quality }: Pick<MoveReview, 'winBefore' | 'quality'>): Localized {
+  if (quality === 'miss') {
+    return both('Seu adversário tinha acabado de errar.', 'Your opponent had just slipped up.');
+  }
+  if (winBefore >= 85) return both('Você estava ganhando.', 'You were winning.');
+  if (winBefore >= 60) return both('Você estava melhor.', 'You were better.');
+  if (winBefore > 40) return both('O jogo estava igual.', 'The game was even.');
+  return both('Você já estava pior, mas dava para segurar mais.', 'You were already worse, but you could have held on longer.');
 }
 
 /** Vale qualquer lance bom, não só o primeiro da engine. */
-export const isSolution = (review: MoveReview): boolean =>
-  review.quality === 'best' || review.quality === 'good';
+export const isSolution = ({ quality }: Pick<MoveReview, 'quality'>): boolean =>
+  !isError(quality) && quality !== 'inaccuracy';

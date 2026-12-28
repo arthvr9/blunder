@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { saveGame, saveReview } from '@/data';
-import { analyzeGame } from '@/engine';
+import { analyzeGame, openingOf } from '@/engine';
+import { errorText, type Localized } from '@/i18n';
 import type { Game, GameReview } from '@/types';
 
 /** `total` é 0 enquanto a partida espera a vez. */
@@ -13,7 +14,7 @@ export type QueueState = {
   /** Partidas prontas desde que a fila saiu do zero. */
   finished: number;
   /** Falhas por id de partida, até tentar de novo. */
-  errors: Record<string, { game: Game; message: string }>;
+  errors: Record<string, { game: Game; message: Localized }>;
 };
 
 let state: QueueState = { jobs: [], finished: 0, errors: {} };
@@ -57,16 +58,19 @@ async function pump() {
           ),
         }),
     });
+    // PGN de fora do chess.com costuma vir sem o nome da abertura.
+    const opening = game.opening ? null : await openingOf(review.moves);
+    const saved = opening ? { ...game, opening: opening.name, eco: opening.eco } : game;
     controller.signal.throwIfAborted();
-    await saveGame(game);
+    await saveGame(saved);
     await saveReview(review);
-    await onSaved?.(game, review);
+    await onSaved?.(saved, review);
     setState({ jobs: others(), finished: state.finished + 1 });
   } catch (error) {
     // Quem abortou já arrumou a fila e chamou a próxima.
     if (controller.signal.aborted) return;
-    const message = error instanceof Error ? error.message : 'A análise falhou.';
-    setState({ jobs: others(), errors: { ...state.errors, [game.id]: { game, message } } });
+    const failure = { game, message: errorText(error) };
+    setState({ jobs: others(), errors: { ...state.errors, [game.id]: failure } });
   }
   if (running !== controller) return;
   running = null;
@@ -101,10 +105,7 @@ export function analyzeNow(game: Game, depth: number) {
   const isThis = (job: AnalysisJob) => job.game.id === game.id;
   const rest = state.jobs.filter((job) => !isThis(job));
   setState({
-    jobs: [
-      ...state.jobs.filter(isThis),
-      ...rest.map((job) => ({ ...job, done: 0, total: 0 })),
-    ],
+    jobs: [...state.jobs.filter(isThis), ...rest.map((job) => ({ ...job, done: 0, total: 0 }))],
   });
   void pump();
 }
@@ -124,6 +125,7 @@ export function useAnalysisQueue(): QueueState {
       client.setQueryData(['game', game.id], game);
       client.setQueryData(['review', game.id], review);
       void client.invalidateQueries({ queryKey: ['exercises'] }); // Treino
+      // Inclui ['reviewed', 'outdated'].
       // Espera a lista: senão a linha pisca como "nova" entre o fim da análise e a releitura.
       await client.invalidateQueries({ queryKey: ['reviewed'] });
     };

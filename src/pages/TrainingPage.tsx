@@ -1,14 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
-import { Progress } from '@/components/ui/Progress';
 import { getSettings, listExercises, recordAttempt } from '@/data';
+import { t, useLang } from '@/i18n';
 import type { Exercise } from '@/types';
 
 import { ExerciseView } from './training/ExerciseView';
+import { RoundSummary } from './training/RoundSummary';
+import { RoundTimeline } from './training/RoundTimeline';
 import { buildSession, type TrainingItem } from './training/session';
 
 const EXERCISES_KEY = ['exercises'];
@@ -18,26 +20,16 @@ async function loadTraining() {
   return { username, depth, items: username ? await listExercises(username) : [] };
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+type SessionProps = { items: TrainingItem[]; username: string; depth: number };
 
-const Heading = () => <h1 className="text-2xl">Treine seus erros</h1>;
-
-function WithHeading({ children }: { children: ReactNode }) {
-  return (
-    <div className="grid gap-6">
-      <Heading />
-      {children}
-    </div>
-  );
-}
-
-function Session({ items, depth }: { items: TrainingItem[]; depth: number }) {
+function Session({ items, username, depth }: SessionProps) {
+  useLang();
   const client = useQueryClient();
   const pending = items.filter(({ progress }) => progress.solvedAt === null);
   // A rodada é fixada no começo: `items` muda a cada tentativa gravada.
   const [round, setRound] = useState<Exercise[]>(() => buildSession(pending));
   const [index, setIndex] = useState(0);
-  const [solved, setSolved] = useState(0);
+  const [results, setResults] = useState<Record<string, boolean>>({});
 
   const attempt = useMutation({
     mutationFn: ({ id, ok }: { id: string; ok: boolean }) => recordAttempt(id, ok),
@@ -48,42 +40,40 @@ function Session({ items, depth }: { items: TrainingItem[]; depth: number }) {
   const start = (from: TrainingItem[]) => {
     setRound(buildSession(from));
     setIndex(0);
-    setSolved(0);
+    setResults({});
   };
 
   const exercise = round[index];
   if (!exercise) {
+    const left = pending.length;
+    const actions = (
+      <>
+        <Button autoFocus variant="primary" onClick={() => start(left > 0 ? pending : items)}>
+          {left > 0
+            ? t('Mais uma rodada', 'Another round')
+            : t('Refazer exercícios', 'Redo exercises')}
+        </Button>
+        <Link to="/" viewTransition className={buttonClass()}>
+          {t('Analisar outra partida', 'Analyze another game')}
+        </Link>
+      </>
+    );
+    if (round.length > 0) {
+      return <RoundSummary round={round} results={results} left={left} actions={actions} />;
+    }
     return (
-      <WithHeading>
+      <div className="pt-6">
         <Notice
           kind="info"
-          title={
-            round.length === 0
-              ? 'Você resolveu todos os seus erros'
-              : `Rodada completa: ${solved} de ${plural(round.length, 'resolvido', 'resolvidos')}`
-          }
-          action={
-            <div className="flex flex-wrap gap-2">
-              {pending.length > 0 ? (
-                <Button variant="primary" onClick={() => start(pending)}>
-                  Treinar os pendentes
-                </Button>
-              ) : (
-                <Button variant="primary" onClick={() => start(items)}>
-                  Refazer exercícios
-                </Button>
-              )}
-              <Link to="/" className={buttonClass()}>
-                Analisar outra partida
-              </Link>
-            </div>
-          }
+          title={t('Você resolveu todos os seus erros', 'You’ve solved all your mistakes')}
+          action={<div className="flex flex-wrap gap-2">{actions}</div>}
         >
-          {pending.length > 0
-            ? `${plural(pending.length, 'erro continua pendente', 'erros continuam pendentes')}.`
-            : 'Nenhum erro pendente. Refaça os exercícios para fixar ou analise outra partida.'}
+          {t(
+            'Refaça para fixar, ou analise outra partida para achar erros novos.',
+            'Redo them to make them stick, or analyze another game to find new ones.',
+          )}
         </Notice>
-      </WithHeading>
+      </div>
     );
   }
 
@@ -91,27 +81,26 @@ function Session({ items, depth }: { items: TrainingItem[]; depth: number }) {
     <ExerciseView
       key={exercise.id}
       exercise={exercise}
+      username={username}
       depth={depth}
-      focusTitle={index > 0}
-      header={
-        <div className="grid gap-4 max-lg:order-last">
-          <Heading />
-          <div className="grid gap-1">
-            <Progress label="Exercício" done={index + 1} total={round.length} />
-            <p className="text-sm text-muted">
-              {plural(pending.length, 'erro pendente', 'erros pendentes')} no total
-            </p>
-          </div>
-          {attempt.isError && (
-            <Notice kind="error" title="Seu progresso não foi salvo">
-              O navegador recusou a gravação. Você pode continuar, mas esta tentativa não conta.
-            </Notice>
-          )}
-        </div>
+      focusTask={index > 0}
+      timeline={<RoundTimeline round={round} index={index} results={results} />}
+      notice={
+        attempt.isError && (
+          <Notice
+            kind="error"
+            title={t('Seu progresso não foi salvo', 'Your progress wasn’t saved')}
+          >
+            {t(
+              'O navegador recusou a gravação. Dá para continuar, mas esta tentativa não conta.',
+              'The browser refused to save it. You can keep going, but this try won’t count.',
+            )}
+          </Notice>
+        )
       }
       onAttempt={(ok) => {
         attempt.mutate({ id: exercise.id, ok });
-        if (ok) setSolved(solved + 1);
+        setResults({ ...results, [exercise.id]: ok });
       }}
       onNext={() => setIndex(index + 1)}
     />
@@ -119,6 +108,7 @@ function Session({ items, depth }: { items: TrainingItem[]; depth: number }) {
 }
 
 function TrainingContent() {
+  useLang();
   // gcTime 0: ao voltar para a tela, a rodada nasce de dados novos, e não do cache.
   const training = useQuery({
     queryKey: EXERCISES_KEY,
@@ -126,64 +116,66 @@ function TrainingContent() {
     gcTime: 0,
     networkMode: 'always',
   });
-  const toGames = (label: string) => (
-    <Link to="/" className={buttonClass('primary')}>
-      {label}
-    </Link>
-  );
 
   if (training.isError) {
     return (
-      <WithHeading>
+      <div className="pt-6">
         <Notice
           kind="error"
-          title="Não deu para abrir seus exercícios"
-          action={<Button onClick={() => void training.refetch()}>Tentar de novo</Button>}
+          title={t('Não deu para abrir seus exercícios', 'Couldn’t open your exercises')}
+          action={
+            <Button variant="primary" onClick={() => void training.refetch()}>
+              {t('Tentar de novo', 'Try again')}
+            </Button>
+          }
         >
-          O navegador não liberou os dados salvos neste computador.
+          {t(
+            'O navegador não deixou ler os dados salvos. Uma janela anônima pode causar isso.',
+            'The browser blocked your saved data. A private window can cause this.',
+          )}
         </Notice>
-      </WithHeading>
+      </div>
     );
   }
-  if (!training.data) {
-    return (
-      <WithHeading>
-        <Notice kind="loading" title="Procurando seus erros" />
-      </WithHeading>
-    );
-  }
+  if (!training.data) return null; // leitura local: termina antes de um aviso fazer sentido
 
   const { username, depth, items } = training.data;
-  if (!username) {
-    return (
-      <WithHeading>
-        <Notice kind="empty" title="Falta dizer quem é você" action={toGames('Ir para Partidas')}>
-          Informe seu usuário do chess.com em Partidas e analise um jogo. Seus erros viram exercícios
-          aqui.
-        </Notice>
-      </WithHeading>
-    );
+  if (username && items.length > 0) {
+    return <Session items={items} username={username} depth={depth} />;
   }
-  if (items.length === 0) {
-    return (
-      <WithHeading>
-        <Notice
-          kind="empty"
-          title="Nenhum erro para treinar ainda"
-          action={toGames('Analisar uma partida')}
-        >
-          Analise uma partida de {username}. Os erros que aparecerem nela viram exercícios aqui.
-        </Notice>
-      </WithHeading>
-    );
-  }
-  return <Session items={items} depth={depth} />;
+  return (
+    <div className="pt-6">
+      <Notice
+        kind="empty"
+        title={t('Nenhum erro para treinar ainda', 'No mistakes to practice yet')}
+        action={
+          <Link to="/" viewTransition className={buttonClass('primary')}>
+            {username
+              ? t('Analisar uma partida', 'Analyze a game')
+              : t('Ir para Partidas', 'Go to Games')}
+          </Link>
+        }
+      >
+        {username
+          ? t(
+              `Os erros de ${username} nas partidas analisadas viram exercícios aqui.`,
+              `Mistakes ${username} makes in analyzed games turn into exercises here.`,
+            )
+          : t(
+              'Diga seu usuário do chess.com em Partidas e analise um jogo. Seus erros viram exercícios aqui.',
+              'Enter your chess.com username in Games and analyze one. Your mistakes turn into exercises here.',
+            )}
+      </Notice>
+    </div>
+  );
 }
 
 export function TrainingPage() {
+  useLang();
   return (
     <>
-      <title>Treino | Blunder</title>
+      <title>{`${t('Treino', 'Practice')} | Blunder`}</title>
+      <h1 className="sr-only">{t('Treine seus erros', 'Practice your mistakes')}</h1>
       <TrainingContent />
     </>
   );

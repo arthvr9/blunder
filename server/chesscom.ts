@@ -3,6 +3,7 @@ import dns from 'node:dns';
 import { z } from 'zod';
 
 import { openingName, resultOf, translateTermination } from '../src/data/pgn';
+import { both, type Localized } from '../src/i18n';
 import type { Game } from '../src/types';
 
 // Numa rede com IPv6 quebrado, tentar IPv6 primeiro trava a chamada.
@@ -20,9 +21,9 @@ const MAX_WAITING = 20;
 export class HttpError extends Error {
   constructor(
     readonly status: number,
-    message: string,
+    readonly text: Localized,
   ) {
-    super(message);
+    super(text.pt);
   }
 }
 
@@ -36,17 +37,17 @@ async function download(url: string): Promise<unknown> {
     if (response.ok) return await response.json();
   } catch (error) {
     if (error instanceof Error && error.name === 'TimeoutError') {
-      throw new HttpError(504, 'O chess.com demorou demais para responder. Tente de novo.');
+      throw new HttpError(504, both('O chess.com demorou demais para responder. Tente de novo.', 'Chess.com took too long to answer. Try again.'));
     }
-    throw new HttpError(502, 'Não foi possível falar com o chess.com. Confira sua internet.');
+    throw new HttpError(502, both('Não foi possível falar com o chess.com. Confira sua internet.', 'Could not reach chess.com. Check your connection.'));
   }
   if (response.status === 404 || response.status === 410) {
-    throw new HttpError(404, 'Jogador não encontrado no chess.com.');
+    throw new HttpError(404, both('Jogador não encontrado no chess.com.', 'Player not found on chess.com.'));
   }
   if (response.status === 429) {
-    throw new HttpError(429, 'O chess.com pediu para ir mais devagar. Espere um minuto e tente de novo.');
+    throw new HttpError(429, both('O chess.com pediu para ir mais devagar. Espere um minuto e tente de novo.', 'Chess.com asked us to slow down. Wait a minute and try again.'));
   }
-  throw new HttpError(502, `O chess.com respondeu com erro (${response.status}). Tente mais tarde.`);
+  throw new HttpError(502, both(`O chess.com respondeu com erro (${response.status}). Tente mais tarde.`, `Chess.com returned an error (${response.status}). Try again later.`));
 }
 
 const cache = new Map<string, { value: unknown; expires: number }>();
@@ -72,7 +73,7 @@ async function load<T>(url: string, ttl: number, parse: (body: unknown) => T): P
   const hit = cached();
   if (hit) return hit;
   if (waiting >= MAX_WAITING) {
-    throw new HttpError(503, 'Tem muita gente buscando partidas agora. Tente de novo em instantes.');
+    throw new HttpError(503, both('Tem muita gente buscando partidas agora. Tente de novo em instantes.', 'Lots of people are looking up games right now. Try again in a moment.'));
   }
   waiting++;
   const result = queue.then(run).finally(() => waiting--);
@@ -82,7 +83,7 @@ async function load<T>(url: string, ttl: number, parse: (body: unknown) => T): P
 
 function parseOr502<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new HttpError(502, 'O chess.com respondeu num formato inesperado.');
+  if (!parsed.success) throw new HttpError(502, both('O chess.com respondeu num formato inesperado.', 'Chess.com answered in an unexpected format.'));
   return parsed.data;
 }
 

@@ -1,6 +1,8 @@
 import { Chess } from 'chess.js';
 import { useState, type FormEvent } from 'react';
 
+import { t, useLang, both, type Localized } from '@/i18n';
+
 import type { BoardMove } from './Board';
 import { Button } from './ui/Button';
 import { Field } from './ui/Field';
@@ -13,8 +15,9 @@ type MoveInputProps = {
 
 /** Caminho por teclado para jogar: aceita SAN ("Nf3") ou casas ("g1f3"). */
 export function MoveInput({ fen, onMove, disabled = false }: MoveInputProps) {
+  useLang();
   const [text, setText] = useState('');
-  const [error, setError] = useState<{ fen: string; text: string } | null>(null);
+  const [error, setError] = useState<{ fen: string; text: Localized } | null>(null);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -29,24 +32,27 @@ export function MoveInput({ fen, onMove, disabled = false }: MoveInputProps) {
           ? { promotion }
           : {};
       if (!onMove({ from, to, ...piece })) {
-        setError({ fen, text: 'Este lance não foi aceito agora.' });
+        setError({ fen, text: both('Agora não dá para jogar.', 'You can’t move right now.') });
         return;
       }
       setText('');
       setError(null);
     } catch {
-      setError({ fen, text: `"${typed}" não é um lance legal nesta posição.` });
+      setError({ fen, text: both(`"${typed}" não vale nesta posição.`, `"${typed}" isn’t a legal move here.`) });
     }
   };
 
   return (
     <form onSubmit={submit} className="grid grid-cols-[1fr_auto] items-start gap-2">
       <Field
-        label="Digitar o lance"
-        hint="Peças em inglês: K rei, Q dama, R torre, B bispo, N cavalo."
+        label={t('Digitar o lance', 'Type a move')}
+        hint={t(
+          'Peças em inglês: K rei, Q dama, R torre, B bispo, N cavalo.',
+          'K king, Q queen, R rook, B bishop, N knight.',
+        )}
         placeholder="Nf3, exd5, O-O"
         value={text}
-        error={error?.fen === fen ? error.text : null}
+        error={error?.fen === fen ? t(error.text) : null}
         disabled={disabled}
         autoComplete="off"
         autoCapitalize="off"
@@ -56,8 +62,8 @@ export function MoveInput({ fen, onMove, disabled = false }: MoveInputProps) {
           setError(null);
         }}
       />
-      <Button type="submit" disabled={disabled} className="mt-[1.95rem]">
-        Jogar
+      <Button type="submit" disabled={disabled} className="mt-[2rem]">
+        {t('Jogar', 'Play')}
       </Button>
     </form>
   );

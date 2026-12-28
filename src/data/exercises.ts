@@ -1,4 +1,7 @@
-import type { Exercise, ExerciseProgress, Game, GameReview } from '@/types';
+import { isError, type Exercise, type ExerciseProgress, type Game, type GameReview } from '@/types';
+
+/** Abaixo disso (uns 8 peões atrás) a posição já estava perdida, e achar o melhor lance ensina pouco. */
+const MIN_WIN = 5;
 
 /** Erros do usuário nas partidas analisadas: pendentes primeiro, depois partida mais recente. */
 export function deriveExercises(
@@ -11,8 +14,9 @@ export function deriveExercises(
     .flatMap(({ game, review }) =>
       review.moves
         .filter(
-          ({ color, quality }) =>
-            (quality === 'mistake' || quality === 'blunder') &&
+          ({ color, quality, winBefore }) =>
+            isError(quality) &&
+            winBefore >= MIN_WIN &&
             (color === 'w' ? game.white : game.black).username.toLowerCase() === user,
         )
         .map((move) => {

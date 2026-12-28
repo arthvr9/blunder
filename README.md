@@ -6,16 +6,19 @@ you lost the game. blunder shows you which move did it, why, and what you could'
 
 it grabs your games from chess.com, runs every move through stockfish and explains your mistakes like a normal person would. i'm a beginner myself, so no fancy chess talk.
 
-heads up: the app itself is in portuguese for now.
+it's live at [blunder.lat](https://blunder.lat), in english and portuguese.
 
-![analysis screen with the board, the advantage chart and a comment about the move](docs/analise.png)
+![morphy's opera game open in blunder, with a brilliant rook sacrifice on the board, the comment, the move list and the advantage chart](docs/analise.png)
 
 ## what it does
 
 - **goes through every move**, with a comment, a tip and up to three better options drawn on the board
+- **tells you what kind of move it was**, from brilliant and tricky to missed win and blunder. brilliants are rare on purpose, you gotta earn them
 - **shows who was winning and when**, so you can see exactly where it all went wrong
+- **guesses the rating you played at** in that one game. it's a guess, one game says very little, so it comes with a range
 - **has a coach to play against**, as weak or strong as you want. if you mess up badly it stops, explains and lets you take the move back
 - **turns your own mistakes into puzzles**, so you can stop making the same ones (in theory)
+- **exports the game as pgn**, with the marks, evals and comments, so you can open it on lichess or wherever
 
 you can also pick up any position from a game and keep playing it against the coach, or paste a pgn if the game isn't from chess.com.
 
@@ -39,7 +42,7 @@ wanna mess with the code? `npm run dev` runs on http://127.0.0.1:5173 and `npm t
 
 stockfish runs in your browser, so your computer does the heavy lifting. the server is tiny, it just serves the page and talks to the chess.com api. your analyses are saved in the browser: no account, no database. clear the site data and they're gone though.
 
-the explanations are plain hand-written rules on top of what the engine says, no ai chatbot behind them. sometimes you'll get a lazy "this makes your position worse" kind of comment. if you see one, open an issue with the position and i'll take a look.
+the explanations are plain hand-written rules on top of what the engine says, no ai chatbot behind them. sometimes they miss the point. if you see a comment that makes no sense, open an issue with the position and i'll take a look.
 
 ## putting it on a server
 
@@ -66,7 +69,7 @@ if you want that on your fork: change the repo and domain in [ci.yml](.github/wo
 
 ## credits
 
-[stockfish](https://stockfishchess.org) through [stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js) and [react-chessboard](https://github.com/Clariity/react-chessboard). sounds are from [100 cc0 sfx](https://opengameart.org/content/100-cc0-sfx) by rubberduck.
+[stockfish](https://stockfishchess.org) through [stockfish.js](https://github.com/nmrugg/stockfish.js) and [chess.js](https://github.com/jhlywa/chess.js). pieces are [mpchess](https://github.com/chupinmaxime) by maxime chupin (gpl), fonts are [besley](https://github.com/indestructible-type/Besley) and [rosario](https://github.com/Omnibus-Type/Rosario) (ofl). sounds are from [100 cc0 sfx](https://opengameart.org/content/100-cc0-sfx) by rubberduck and opening names from [lichess](https://github.com/lichess-org/chess-openings) (cc0).
 
 not affiliated with chess.com in any way. licensed under [gpl-3.0](LICENSE).
 

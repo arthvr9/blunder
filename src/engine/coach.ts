@@ -1,5 +1,6 @@
 import type { Chess } from 'chess.js';
 
+import { AppError, both } from '@/i18n';
 import type { Color, EngineLine, Score } from '@/types';
 
 export const MIN_ENGINE_ELO = 1320; // piso do UCI_Elo no Stockfish
@@ -20,7 +21,7 @@ export function pickHumanMove(chess: Chess, lines: EngineLine[], elo: number, ra
   const skill = Math.max(0, Math.min(1, (elo - MIN_ELO) / (MIN_ENGINE_ELO - MIN_ELO)));
   const best = lines[0];
   const bestMove = best?.pv[0];
-  if (!best || !bestMove) throw new Error('O Stockfish não sugeriu nenhum lance nesta posição.');
+  if (!best || !bestMove) throw new AppError(both('O Stockfish não sugeriu nenhum lance nesta posição.', 'Stockfish did not suggest any move in this position.'));
   if (best.score.type === 'mate' && best.score.winner === side && best.score.moves === 1) {
     if (random() < 0.25 + 0.7 * skill) return bestMove;
   }

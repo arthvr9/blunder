@@ -1,3 +1,4 @@
+import { AppError, both, type Localized } from '@/i18n';
 import type { Color, EngineLine } from '@/types';
 
 export type SearchRequest = {
@@ -10,7 +11,7 @@ export type SearchRequest = {
 export type SearchResult = { depth: number; lines: EngineLine[]; bestMove: string };
 
 const LOAD_TIMEOUT_MS = 15_000;
-const LOAD_FAILURE = 'O Stockfish não carregou. Rode "npm run engine" para recriar os arquivos em public/engine.';
+const LOAD_FAILURE = both('O Stockfish não carregou.', 'Stockfish did not load.');
 const SILENCE_TIMEOUT_MS = 30_000;
 const STOP_TIMEOUT_MS = 5_000;
 
@@ -89,7 +90,7 @@ export class Engine {
     };
     this.worker.onerror = (event) => {
       event.preventDefault();
-      this.fail(this.loaded ? 'O Stockfish parou de funcionar.' : LOAD_FAILURE);
+      this.fail(this.loaded ? both('O Stockfish parou de funcionar.', 'Stockfish stopped working.') : LOAD_FAILURE);
     };
     this.ready = new Promise((resolve, reject) => {
       // Falha ao baixar o wasm não dispara `onerror` (vira rejeição dentro do worker): só o prazo a revela.
@@ -108,9 +109,9 @@ export class Engine {
     this.worker.postMessage('uci');
   }
 
-  private fail(message: string) {
+  private fail({ pt, en }: Localized) {
     if (this.failure) return;
-    this.failure = new Error(`${message} Recarregue a página e tente de novo.`);
+    this.failure = new AppError(both(`${pt} Recarregue a página e tente de novo.`, `${en} Reload the page and try again.`));
     this.worker.terminate();
     this.onFailure(this.failure);
   }
@@ -137,7 +138,7 @@ export class Engine {
             iterations.close();
             interrupted = true;
             stop();
-            timer = setTimeout(() => this.fail('O Stockfish parou de responder.'), STOP_TIMEOUT_MS);
+            timer = setTimeout(() => this.fail(both('O Stockfish parou de responder.', 'Stockfish stopped responding.')), STOP_TIMEOUT_MS);
           }, SILENCE_TIMEOUT_MS);
         };
         this.onFailure = reject;
@@ -153,7 +154,9 @@ export class Engine {
           if (!interrupted) iterations.close();
           if (signal?.aborted) reject(abortError());
           else if (bestMove === '(none)' || !iterations.complete) {
-            reject(new Error('O Stockfish não conseguiu avaliar esta posição.'));
+            reject(
+              new AppError(both('O Stockfish não conseguiu avaliar esta posição.', 'Stockfish could not evaluate this position.')),
+            );
           } else resolve({ ...iterations.complete, bestMove });
         };
         signal?.addEventListener('abort', stop);

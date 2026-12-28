@@ -7,20 +7,16 @@ type NoticeProps = {
   action?: ReactNode;
 };
 
-const BAR: Record<NoticeProps['kind'], string> = {
-  info: 'border-focus',
-  empty: 'border-edge',
-  error: 'border-blunder',
-  loading: 'border-edge',
-};
-
+/** Diz o que houve e o que fazer. Sem moldura: o título e o respiro em volta bastam. */
 export function Notice({ kind, title, children, action }: NoticeProps) {
   return (
     <div
       role={kind === 'error' ? 'alert' : kind === 'empty' ? undefined : 'status'}
-      className={`grid max-w-prose content-start justify-items-start gap-2 border-l-4 py-1 pl-4 ${BAR[kind]}`}
+      className="grid max-w-prose content-start justify-items-start gap-1.5 py-1"
     >
-      <p className="flex items-center gap-3 text-lg font-semibold">
+      <p
+        className={`flex items-center gap-3 text-lg font-semibold ${kind === 'error' ? 'text-danger' : ''}`}
+      >
         {kind === 'loading' && (
           <span
             aria-hidden
@@ -30,7 +26,7 @@ export function Notice({ kind, title, children, action }: NoticeProps) {
         {title}
       </p>
       {children && <div className="text-muted">{children}</div>}
-      {action && <div className="mt-1">{action}</div>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }

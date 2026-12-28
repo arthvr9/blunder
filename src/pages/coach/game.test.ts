@@ -2,6 +2,7 @@ import { Chess, DEFAULT_POSITION } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 
 import { gameFromPgn } from '@/data/pgn';
+import { both } from '@/i18n';
 import type { MoveQuality, MoveReview } from '@/types';
 
 import {
@@ -10,6 +11,7 @@ import {
   gameToPgn,
   newGame,
   outcomeOf,
+  pauseBeforeReply,
   phaseOf,
   readFen,
   type CoachGame,
@@ -20,7 +22,7 @@ const review = (fenBefore: string, uci: string, quality: MoveQuality): MoveRevie
   const score = { type: 'cp' as const, value: 0 };
   return {
     ply: 1, color: 'w', san: '', uci, fenBefore, fenAfter: '', scoreBefore: score, scoreAfter: score,
-    winBefore: 50, winAfter: 50, accuracy: 100, quality, alternatives: [], comment: '', tip: null,
+    winBefore: 50, winAfter: 50, accuracy: 100, quality, alternatives: [], comment: both('', ''), tip: null,
     clockSeconds: null,
   };
 };
@@ -39,6 +41,17 @@ const reply = (game: CoachGame, uci: string) =>
 const undo = (game: CoachGame) => coachReducer(game, { type: 'undo' });
 
 describe('partida contra o coach', () => {
+  it('espera antes de responder, mais tempo quando há o que ler', () => {
+    const start = newGame(DEFAULT_POSITION, 'w', 0);
+    expect(pauseBeforeReply(start)).toBe(0);
+    const quiet = pauseBeforeReply(play(start, 'e2e4', 'best'));
+    expect(quiet).toBeGreaterThan(1000);
+    expect(pauseBeforeReply(play(start, 'e2e4', 'inaccuracy'))).toBeGreaterThan(quiet);
+    const warned = play(start, 'f2f3', 'miss');
+    expect(phaseOf(warned)).toBe('warning');
+    expect(pauseBeforeReply(coachReducer(warned, { type: 'accept' }))).toBe(0);
+  });
+
   it('segue lance, julgamento e resposta, e para diante de um erro grave', () => {
     let game = newGame(DEFAULT_POSITION, 'w', 0);
     expect(phaseOf(game)).toBe('user');
@@ -98,11 +111,23 @@ describe('partida contra o coach', () => {
     game = coachReducer(play(game, 'g8h7'), { type: 'resign' });
     const saved = gameFromPgn(gameToPgn(game, null));
     expect(saved).toMatchObject({ result: '1-0', white: { username: 'Coach' }, black: { username: 'Você' } });
+    expect(saved.termination).toEqual(both('Coach venceu por desistência', 'Coach won by resignation'));
     expect(saved.endTime).toBe(Date.UTC(2026, 11, 28, 15));
     const chess = new Chess();
     chess.loadPgn(saved.pgn);
     expect(chess.getHeaders()).toMatchObject({ SetUp: '1', FEN: fen });
     expect(chess.fen()).toBe(currentFen(game));
+  });
+
+  it('grava o fim da partida de um jeito que a importação traduz', () => {
+    const drawn = coachReducer(newGame('7k/8/5QK1/8/8/8/8/8 w - - 0 1', 'w', 0), {
+      type: 'play',
+      move: { from: 'f6', to: 'f7' },
+    });
+    expect(gameFromPgn(gameToPgn(drawn, 'eu'))).toMatchObject({
+      result: '1/2-1/2',
+      termination: both('Empate por afogamento', 'Draw by stalemate'),
+    });
   });
 
   it('recusa FEN ilegível ou com o rei que não joga em xeque', () => {
@@ -115,10 +140,12 @@ describe('partida contra o coach', () => {
 describe('dica', () => {
   it('aponta a peça sem contar o destino, e descreve a situação', () => {
     const start = hintFor(DEFAULT_POSITION, 'g1f3');
-    expect(start.clue).toBe('Procure um lance com seu cavalo em g1.');
-    expect(start.answer).toBe('Cavalo para f3.');
-    expect(hintFor('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1', 'f7g7').clue).toContain('xeque-mate');
-    expect(hintFor('3rk3/8/8/8/3R4/8/8/4K3 w - - 0 1', 'd4e4').clue).toContain(
+    expect(start.clue).toEqual(
+      both('Procure um lance com seu cavalo em g1.', 'Look for a move with your knight on g1.'),
+    );
+    expect(start.san).toBe('Nf3');
+    expect(hintFor('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1', 'f7g7').clue.pt).toContain('xeque-mate');
+    expect(hintFor('3rk3/8/8/8/3R4/8/8/4K3 w - - 0 1', 'd4e4').clue.pt).toContain(
       'Sua torre em d4 está sob ataque e sem defesa',
     );
   });

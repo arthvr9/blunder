@@ -2,6 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import '@fontsource-variable/besley/index.css';
+import '@fontsource-variable/rosario/index.css';
+
 import { App } from './App';
 import './styles/index.css';
 

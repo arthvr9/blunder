@@ -1,37 +1,44 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Chess } from 'chess.js';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { AccuracySummary } from '@/components/AccuracySummary';
 import { AdvantageChart } from '@/components/AdvantageChart';
 import { AlternativesList } from '@/components/AlternativesList';
+import { AnalysisTimeline } from '@/components/AnalysisTimeline';
 import { Board } from '@/components/Board';
 import { CoachMessage } from '@/components/CoachMessage';
 import { EvalBar } from '@/components/EvalBar';
+import { GameInText } from '@/components/GameInText';
 import { MoveList } from '@/components/MoveList';
 import { MoveNavigator } from '@/components/MoveNavigator';
 import { figurine, moveLabel } from '@/components/notation';
+import { PlayerBar } from '@/components/PlayerBar';
+import { QualityTable } from '@/components/QualityTable';
+import { ResultTable } from '@/components/ResultTable';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
-import { Progress } from '@/components/ui/Progress';
 import { Select } from '@/components/ui/Select';
 import { saveSettings } from '@/data';
-import type { Alternative, Color, Game, GameReview, MoveReview, Settings } from '@/types';
+import { exportPgn } from '@/data/export';
+import { getLocale, t, useLang, type Localized } from '@/i18n';
+import {
+  isError,
+  type Alternative,
+  type Color,
+  type Game,
+  type GameReview,
+  type MoveReview,
+  type Settings,
+} from '@/types';
 
 import { analyzeNow, cancelAnalysis, useAnalysisQueue } from './queue';
 import { sideOf } from './side';
 
-type PlayedMove = Pick<MoveReview, 'color' | 'san' | 'uci' | 'fenBefore' | 'fenAfter'>;
-
-const DEPTHS = [
-  { value: '12', label: 'Rápida' },
-  { value: '14', label: 'Normal' },
-  { value: '18', label: 'Profunda (demora mais)' },
-];
-const DATE = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' });
+type PlayedMove = Pick<MoveReview, 'ply' | 'color' | 'san' | 'uci' | 'fenBefore' | 'fenAfter'>;
 
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
+const otherSide = (side: Color): Color => (side === 'w' ? 'b' : 'w');
 
 /** Lances direto do PGN, para navegar antes de a análise existir. */
 function playedMoves(pgn: string): PlayedMove[] {
@@ -41,13 +48,23 @@ function playedMoves(pgn: string): PlayedMove[] {
   } catch {
     return []; // a análise falha com a mesma causa e mostra a mensagem
   }
-  return chess.history({ verbose: true }).map((move) => ({
+  return chess.history({ verbose: true }).map((move, index) => ({
+    ply: index + 1,
     color: move.color,
     san: move.san,
     uci: move.lan,
     fenBefore: move.before,
     fenAfter: move.after,
   }));
+}
+
+/** Relógio de um lado depois do lance `ply`; null quando a partida não tem relógio. */
+function clockAt(game: Game, review: GameReview | null, ply: number, side: Color): number | null {
+  if (!review?.moves.some(({ clockSeconds }) => clockSeconds !== null)) return null;
+  const last = review.moves.slice(0, ply).findLast(({ color }) => color === side);
+  if (last) return last.clockSeconds;
+  const initial = game.timeControl?.match(/^\d+(?=\+|$)/)?.[0];
+  return initial ? Number(initial) : null;
 }
 
 /** Monte com key={game.id}: o estado pertence a uma partida só. */
@@ -60,12 +77,15 @@ export function ReviewScreen({
   review: GameReview | null;
   settings: Settings;
 }) {
+  const lang = useLang();
   const client = useQueryClient();
   const queue = useAnalysisQueue();
   const [params, setParams] = useSearchParams();
   const [flipped, setFlipped] = useState(false);
   const [preview, setPreview] = useState<Alternative | null>(null);
   const [pinned, setPinned] = useState<Alternative | null>(null);
+  // Quem viu a análise rodar vê o gráfico se desenhar; quem abre uma partida pronta, não.
+  const [watched] = useState(review === null);
 
   // Antes da pintura, para não piscar "análise cancelada". Repetir a chamada não tem efeito.
   useLayoutEffect(() => {
@@ -87,16 +107,16 @@ export function ReviewScreen({
 
   const userSide = sideOf(game, settings.username);
   const side = userSide ?? 'w';
-  const orientation = flipped ? (side === 'w' ? 'b' : 'w') : side;
-  const errors = (review?.moves ?? []).filter(
-    ({ color, quality }) =>
-      (quality === 'mistake' || quality === 'blunder') && (!userSide || color === userSide),
+  const orientation = flipped ? otherSide(side) : side;
+  const errors = useMemo(
+    () =>
+      (review?.moves ?? [])
+        .filter(({ color, quality }) => isError(quality) && (!userSide || color === userSide))
+        .map((error) => error.ply),
+    [review, userSide],
   );
-  const previousError = errors.findLast((error) => error.ply < ply)?.ply;
-  const nextError = errors.find((error) => error.ply > ply)?.ply;
 
-  const go = (next: number | undefined) => {
-    if (next === undefined) return;
+  const go = (next: number) => {
     setPreview(null);
     setPinned(null);
     setParams(next === 0 ? {} : { lance: String(next) }, {
@@ -106,78 +126,69 @@ export function ReviewScreen({
     });
   };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-      event.preventDefault();
-      go(event.key === 'ArrowLeft' ? previousError : nextError);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
-
   const job = queue.jobs.find((queued) => queued.game.id === game.id);
   const error = queue.errors[game.id]?.message;
   const players = { w: game.white.username, b: game.black.username };
-
   const reanalyze = async (depth: number) => {
     analyzeNow(game, depth);
     client.setQueryData(['settings'], await saveSettings({ depth }));
   };
 
-  const progress = job && (
-    <div className="grid max-w-prose justify-items-start gap-3">
-      <div className="w-full">
-        <Progress
-          label="Analisando as posições"
-          done={job.done}
-          total={job.total || moves.length + 1}
-        />
-      </div>
-      <Button onClick={() => cancelAnalysis(game.id)}>Cancelar análise</Button>
-    </div>
+  const cancel = (
+    <Button
+      variant="ghost"
+      className="-ml-2 justify-self-start"
+      onClick={() => cancelAnalysis(game.id)}
+    >
+      {t('Cancelar análise', 'Cancel analysis')}
+    </Button>
   );
   const failure = error && (
     <Notice
       kind="error"
-      title="A análise não terminou"
-      action={<Button onClick={() => analyzeNow(game, settings.depth)}>Tentar de novo</Button>}
+      title={t('A análise parou no meio', 'The analysis stopped halfway')}
+      action={
+        <Button onClick={() => analyzeNow(game, settings.depth)}>
+          {t('Tentar de novo', 'Try again')}
+        </Button>
+      }
     >
-      {error}
+      {typeof error === 'string' ? error : t(error)}
     </Notice>
   );
 
-  const turn = fen.split(' ')[1] === 'w' ? 'brancas' : 'pretas';
-  const caption =
-    alternative && move
-      ? `Antes de ${moveLabel(move)}, vez das ${turn}. A seta mostra ${figurine(alternative.san)}.`
-      : move && ply === moves.length
-        ? `Fim da partida${game.termination ? `: ${game.termination}` : ''}`
-        : `Vez das ${turn}`;
+  const details = useMemo(
+    () =>
+      [
+        game.opening,
+        game.termination && t(game.termination),
+        new Date(game.endTime).toLocaleDateString(getLocale(), { dateStyle: 'medium' }),
+      ]
+        .filter(Boolean)
+        .join(', '),
+    [game, lang],
+  );
+  const toMove: Color = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const player = (color: Color) => (
+    <PlayerBar
+      color={color}
+      name={players[color]}
+      clock={clockAt(game, review, ply, color)}
+      active={!over && ply < moves.length && toMove === color}
+    />
+  );
+  const options = reviewed?.alternatives.filter(({ uci }) => uci !== reviewed.uci) ?? [];
 
   return (
-    <div className="grid gap-x-8 gap-y-10">
+    <div className="grid gap-10">
       <title>{`${players.w} × ${players.b} | Blunder`}</title>
-      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-y-4">
-        <header className="flex flex-wrap items-baseline gap-x-4 lg:col-span-2">
-          <h1 className="text-lg break-words">
-            {players.w} × {players.b}
-          </h1>
-          <p className="text-muted">
-            {[
-              game.result === '*' ? null : game.result.replace('-', '–').replaceAll('1/2', '½'),
-              game.termination,
-              game.opening,
-              DATE.format(game.endTime),
-            ]
-              .filter(Boolean)
-              .join(', ')}
-          </p>
-        </header>
+      <h1 className="sr-only">
+        {players.w} × {players.b}
+      </h1>
 
-        <div className="grid min-w-0 content-start gap-3 self-start lg:sticky lg:top-6 [--board-room:19rem] lg:w-[min(48vw,100dvh-13rem)] lg:[--board-room:16.25rem]">
+      <div className="grid gap-3 lg:h-[calc(100dvh-4.25rem)] lg:min-h-[34rem] lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-x-5">
+        <div className="min-w-0 [--board-room:20rem] lg:w-[min(47vw,100dvh-14.25rem)] lg:[--board-room:17.125rem]">
+          <div className="pl-11.5">{player(otherSide(orientation))}</div>
           <div className="board-stage">
             <EvalBar
               score={
@@ -196,148 +207,171 @@ export function ReviewScreen({
               silent={alternative !== null}
             />
           </div>
-          <p className="min-h-6">{caption}</p>
-          <MoveNavigator ply={ply} total={moves.length} onChange={go} />
-          <div className="grid grid-cols-3 gap-1">
-            <Button
-              className="px-2!"
-              title="Shift + seta para a esquerda"
-              disabled={previousError === undefined}
-              onClick={() => go(previousError)}
+          <div className="flex items-center pl-11.5">
+            <div className="min-w-0 flex-1">{player(orientation)}</div>
+            <button
+              type="button"
+              aria-label={t('Virar o tabuleiro', 'Flip the board')}
+              title={t('Virar o tabuleiro', 'Flip the board')}
+              onClick={() => setFlipped(!flipped)}
+              className="-mr-1.5 grid h-8 w-9 place-items-center rounded-md text-muted -outline-offset-2 hover:text-ink"
             >
-              Erro anterior
-            </Button>
-            <Button
-              className="px-2!"
-              title="Shift + seta para a direita"
-              disabled={nextError === undefined}
-              onClick={() => go(nextError)}
-            >
-              Próximo erro
-            </Button>
-            <Button className="px-2!" onClick={() => setFlipped(!flipped)}>
-              <span>
-                Virar<span className="max-sm:sr-only"> tabuleiro</span>
-              </span>
-            </Button>
+              <svg
+                aria-hidden
+                viewBox="0 0 24 24"
+                className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"
+              >
+                <path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4" />
+              </svg>
+            </button>
           </div>
         </div>
 
-        {review ? (
-          <div className="grid min-w-0 content-start gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(14rem,1fr)]">
-            <div className="max-lg:order-1 xl:col-span-2">
-              <AdvantageChart review={review} currentPly={ply} onSelectPly={go} />
+        <div className="sheet grid min-h-0 content-start lg:grid-rows-[auto_minmax(0,1fr)]">
+          <div className="border-line px-4 pt-3 pb-2 max-lg:order-last max-lg:border-t lg:border-b">
+            <ResultTable game={game} review={review} />
+            <div className="mt-1 flex items-baseline justify-between gap-4 text-sm">
+              <p className="text-muted">{details}</p>
+              <Button
+                variant="ghost"
+                className="-mr-2 shrink-0 lg:min-h-7 lg:py-0"
+                onClick={() => exportPgn(game, review)}
+              >
+                {t('Exportar PGN', 'Export PGN')}
+              </Button>
             </div>
-            <div className="grid content-start gap-6">
-              <CoachMessage
-                title={reviewed ? moveLabel(reviewed) : 'Resumo da partida'}
-                quality={reviewed?.quality}
-                comment={reviewed?.comment ?? review.summary}
-                score={reviewed?.scoreAfter}
-                tip={reviewed?.tip}
-                actions={
-                  ply === 0 &&
-                  nextError !== undefined && (
-                    <Button variant="primary" onClick={() => go(nextError)}>
-                      Ver {userSide ? 'meu' : 'o'} primeiro erro
-                    </Button>
+          </div>
+          <div className="grid min-h-0 lg:grid-cols-[minmax(0,1fr)_clamp(12.25rem,18vw,17rem)]">
+            {/* O comentário tem altura fixa: trocar de lance não empurra as alternativas. */}
+            <div
+              className={`grid min-h-0 gap-3 p-4 lg:pr-3 ${reviewed ? 'lg:grid-rows-[minmax(0,15rem)_auto_1fr]' : 'lg:grid-rows-[minmax(0,1fr)]'}`}
+            >
+              <div className="-mr-2 min-h-0 overflow-y-auto overscroll-contain pr-2">
+                {reviewed ? (
+                  <CoachMessage
+                    title={moveLabel(reviewed)}
+                    quality={reviewed.quality}
+                    comment={reviewed.comment}
+                    score={reviewed.scoreAfter}
+                    tip={reviewed.tip}
+                  />
+                ) : review ? (
+                  <div className="grid gap-5">
+                    <CoachMessage title={t('Resumo', 'Summary')} comment={review.summary} />
+                    <Tips
+                      title={
+                        userSide
+                          ? t('Para a próxima', 'For next time')
+                          : t('Para as brancas', 'For white')
+                      }
+                      tips={review.tips[side]}
+                    />
+                  </div>
+                ) : job ? (
+                  <CoachMessage
+                    title={t('Analisando a partida', 'Analyzing the game')}
+                    comment={t(
+                      'Já dá para passar os lances no tabuleiro. Se você for para outra tela, a análise continua.',
+                      'You can already step through the moves. If you go to another screen, the analysis keeps going.',
+                    )}
+                    actions={cancel}
+                  />
+                ) : (
+                  failure || (
+                    <Notice
+                      kind="empty"
+                      title={t('Análise cancelada', 'Analysis canceled')}
+                      action={
+                        <Button variant="primary" onClick={() => analyzeNow(game, settings.depth)}>
+                          {t('Analisar esta partida', 'Analyze this game')}
+                        </Button>
+                      }
+                    >
+                      {t(
+                        'Os lances continuam aí para rever no tabuleiro.',
+                        'The moves are still there to step through on the board.',
+                      )}
+                    </Notice>
                   )
-                }
-              />
+                )}
+              </div>
               {reviewed && (
-                <section className="grid gap-1">
-                  <h2 className="text-lg">
-                    {reviewed.quality === 'best' || reviewed.quality === 'good'
-                      ? 'Melhores lances nesta posição'
-                      : 'O que jogar no lugar'}
+                <div>
+                  <h2 className="mb-0.5 font-sans text-sm text-muted">
+                    {isError(reviewed.quality) || reviewed.quality === 'inaccuracy'
+                      ? t('Melhor era', 'Better was')
+                      : t('Também dava', 'Also playable')}
                   </h2>
                   <AlternativesList
-                    alternatives={reviewed.alternatives}
+                    alternatives={options}
                     selectedUci={pinned?.uci}
                     onPreview={setPreview}
                     onSelect={setPinned}
                   />
-                </section>
-              )}
-              {!over && (
-                <Link
-                  to={`/coach?fen=${encodeURIComponent(fen)}&cor=${side}`}
-                  className={`${buttonClass()} justify-self-start`}
-                >
-                  Continuar daqui contra o coach
-                </Link>
+                </div>
               )}
             </div>
-            <section aria-label="Lances" className="h-96 max-lg:order-2">
-              <MoveList
-                moves={review.moves}
-                turningPoints={review.turningPoints}
-                currentPly={ply}
-                onSelectPly={go}
-              />
+            <section
+              aria-label={t('Lances', 'Moves')}
+              className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] border-line max-lg:h-96 max-lg:border-t lg:border-l"
+            >
+              <div className="min-h-0 py-2 pr-1 pl-2">
+                <MoveList moves={moves} currentPly={ply} onSelectPly={go} />
+              </div>
+              <div className="border-t border-line p-2">
+                <Link
+                  to={`/coach?fen=${encodeURIComponent(fen)}&cor=${side}`}
+                  viewTransition
+                  className={`${buttonClass()} w-full px-2! text-sm ${over ? 'invisible' : ''}`}
+                >
+                  {t('Jogar daqui contra o coach', 'Play the coach from here')}
+                </Link>
+              </div>
             </section>
           </div>
-        ) : (
-          <div className="grid content-start gap-4">
-            {progress && (
-              <>
-                <h2 className="text-xl">Analisando a partida</h2>
-                <p className="max-w-prose text-muted">
-                  O computador está avaliando cada posição. Enquanto isso, já dá para rever os
-                  lances no tabuleiro ou ir para outra tela: a análise continua.
-                </p>
-                {progress}
-              </>
-            )}
-            {!job &&
-              (failure ?? (
-                <Notice
-                  kind="empty"
-                  title="Análise cancelada"
-                  action={
-                    <Button variant="primary" onClick={() => analyzeNow(game, settings.depth)}>
-                      Analisar esta partida
-                    </Button>
-                  }
-                >
-                  Você ainda pode rever os lances no tabuleiro.
-                </Notice>
-              ))}
+        </div>
+
+        {/* Linha do tempo: os botões, o gráfico e o progresso da análise são a mesma peça. */}
+        <div className="z-30 grid gap-2 bg-ground max-lg:sticky max-lg:bottom-0 max-lg:-mx-1 max-lg:px-1 max-lg:py-2 max-sm:[--chart-height:2.75rem] sm:grid-cols-[13.5rem_minmax(0,1fr)] sm:gap-4 lg:col-span-2">
+          <div className="grid max-sm:order-last">
+            <MoveNavigator ply={ply} total={moves.length} onChange={go} errors={errors} />
           </div>
-        )}
+          {review && !job ? (
+            <AdvantageChart
+              review={review}
+              currentPly={ply}
+              onSelectPly={go}
+              reveal={watched}
+            />
+          ) : (
+            <AnalysisTimeline done={job?.done ?? 0} total={job?.total || moves.length + 1} />
+          )}
+        </div>
       </div>
 
       {review && (
-        <div className="grid items-start gap-8 border-t border-line pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
-          <section className="grid gap-3">
-            {/* Na posição inicial o resumo já está ao lado do tabuleiro. */}
-            {ply > 0 && (
-              <>
-                <h2 className="text-xl">Resumo da partida</h2>
-                <p className="mb-3 max-w-prose">{figurine(review.summary)}</p>
-              </>
-            )}
-            <h2 className="text-xl">
-              {userSide ? 'Para você melhorar' : 'Para as brancas melhorarem'}
-            </h2>
-            <Tips tips={review.tips[side]} />
-            <details>
-              <summary className="w-fit py-1 underline underline-offset-4 hover:text-ink">
-                Dicas para {userSide ? players[otherSide(side)] : 'as pretas'}
-              </summary>
-              <div className="mt-2">
-                <Tips tips={review.tips[otherSide(side)]} />
-              </div>
-            </details>
-          </section>
+        <div className="grid items-start gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
+          <div className="grid gap-3">
+            <QualityTable players={players} counts={review.counts} />
+            <p className="text-sm text-muted">
+              {t(
+                'O rating estimado vem só dos lances desta partida. A faixa ao lado dele é o erro típico da conta.',
+                'The estimated rating comes only from the moves in this game. The range next to it is how far off it usually is.',
+              )}
+            </p>
+          </div>
           <div className="grid gap-6">
-            <AccuracySummary
-              players={players}
-              accuracy={review.accuracy}
-              counts={review.counts}
+            <Tips
+              title={
+                userSide
+                  ? t(`Para ${players[otherSide(side)]}`, `For ${players[otherSide(side)]}`)
+                  : t('Para as pretas', 'For black')
+              }
+              tips={review.tips[otherSide(side)]}
             />
+            <GameInText review={review} />
             {!job && failure}
-            {progress || <Reanalyze depth={settings.depth} onStart={reanalyze} />}
+            {job ? cancel : <Reanalyze depth={settings.depth} onStart={reanalyze} />}
           </div>
         </div>
       )}
@@ -345,30 +379,38 @@ export function ReviewScreen({
   );
 }
 
-const otherSide = (side: Color): Color => (side === 'w' ? 'b' : 'w');
-
-function Tips({ tips }: { tips: string[] }) {
+function Tips({ title, tips }: { title: string; tips: Localized[] }) {
+  if (tips.length === 0) return null;
   return (
-    <ul className="grid max-w-prose list-disc gap-2 pl-5">
-      {tips.map((tip) => (
-        <li key={tip}>{figurine(tip)}</li>
-      ))}
-    </ul>
+    <section className="grid gap-2">
+      <h2 className="text-lg">{title}</h2>
+      <ul className="grid max-w-[34rem] gap-2">
+        {tips.map((tip) => (
+          <li key={tip.pt}>{figurine(t(tip))}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 function Reanalyze({ depth, onStart }: { depth: number; onStart: (depth: number) => void }) {
   const [value, setValue] = useState(String(depth));
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-wrap items-end gap-2">
       <Select
-        label="Profundidade da análise"
-        options={DEPTHS}
+        label={t('Profundidade da análise', 'Analysis depth')}
+        options={[
+          { value: '12', label: t('Rápida', 'Quick') },
+          { value: '14', label: t('Normal', 'Normal') },
+          { value: '18', label: t('Profunda (demora mais)', 'Deep (takes longer)') },
+        ]}
         value={value}
         onChange={(event) => setValue(event.target.value)}
-        className="min-w-48 flex-1"
+        className="min-w-52"
       />
-      <Button onClick={() => onStart(Number(value))}>Analisar de novo</Button>
+      <Button onClick={() => onStart(Number(value))}>
+        {t('Analisar de novo', 'Analyze again')}
+      </Button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { both } from '@/i18n';
 import type { Game, GameReview, MoveQuality, MoveReview } from '@/types';
 
 import { deriveExercises } from './exercises';
@@ -32,7 +33,7 @@ test('gameFromPgn lê headers, relógio, comentários e variações', () => {
     white: { username: 'Ana', rating: 1500 },
     black: { username: 'Bia', rating: null },
     result: '1-0',
-    termination: 'Ana venceu por xeque-mate',
+    termination: { pt: 'Ana venceu por xeque-mate', en: 'Ana won by checkmate' },
     timeClass: 'blitz',
     timeControl: '180+2',
     endTime: Date.UTC(2024, 4, 2, 8, 28, 50),
@@ -85,10 +86,10 @@ test('openingName corta os lances e devolve apóstrofos e hífens', () => {
 
 test('ApiError traz a mensagem do servidor ou avisa que ele está fora do ar', async () => {
   const respond = (response: Response) => vi.stubGlobal('fetch', async () => response);
-  respond(Response.json({ error: 'Jogador não encontrado no chess.com.' }, { status: 404 }));
+  respond(Response.json({ error: both('Jogador não encontrado no chess.com.', 'Player not found on chess.com.') }, { status: 404 }));
   await expect(fetchMonths('x')).rejects.toMatchObject({ status: 404, message: /não encontrado/ });
   respond(new Response('', { status: 500 }));
-  await expect(fetchMonths('x')).rejects.toThrow(/servidor local/);
+  await expect(fetchMonths('x')).rejects.toThrow(/servidor não respondeu/);
   await expect(fetchMonths('../x')).rejects.toMatchObject({ status: 400 });
 });
 
@@ -106,7 +107,7 @@ const move = (ply: number, quality: MoveQuality): MoveReview => ({
   accuracy: 100,
   quality,
   alternatives: [],
-  comment: '',
+  comment: both('', ''),
   tip: null,
   clockSeconds: null,
 });
@@ -119,8 +120,12 @@ function reviewed(id: string, white: string, black: string, endTime: number, mov
     white: { username: white, rating: null },
     black: { username: black, rating: null },
   };
-  const zero = { best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  const zero = {
+    brilliant: 0, great: 0, tricky: 0, best: 0, good: 0,
+    book: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0,
+  };
   const review: GameReview = {
+    version: 2,
     gameId: id,
     depth: 1,
     analyzedAt: 0,
@@ -128,10 +133,11 @@ function reviewed(id: string, white: string, black: string, endTime: number, mov
     initialScore: { type: 'cp', value: 0 },
     moves,
     accuracy: { w: 0, b: 0 },
+    rating: { w: null, b: null },
     counts: { w: zero, b: zero },
     spans: [],
     turningPoints: [],
-    summary: '',
+    summary: both('', ''),
     tips: { w: [], b: [] },
   };
   return { game, review };
@@ -141,7 +147,12 @@ test('deriveExercises: só erros do usuário, pendentes primeiro e partida recen
   const list = deriveExercises(
     ' HIKARU ',
     [
-      reviewed('old', 'Hikaru', 'Ana', 1, [move(1, 'blunder'), move(2, 'blunder'), move(3, 'inaccuracy')]),
+      reviewed('old', 'Hikaru', 'Ana', 1, [
+        move(1, 'blunder'),
+        move(2, 'blunder'),
+        move(3, 'inaccuracy'),
+        { ...move(5, 'blunder'), winBefore: 2 }, // já estava perdida
+      ]),
       reviewed('new', 'Bia', 'hikaru', 2, [move(2, 'mistake'), move(3, 'blunder'), move(4, 'blunder')]),
       reviewed('other', 'Ana', 'Bia', 3, [move(1, 'blunder')]),
     ],

@@ -2,7 +2,8 @@
 import { Chess } from 'chess.js';
 
 import type { BoardMove } from '@/components/Board';
-import type { Color, MoveReview } from '@/types';
+import { both, t, type Localized } from '@/i18n';
+import { isError, type Color, type MoveReview } from '@/types';
 
 export type PlayedMove = {
   color: Color;
@@ -73,16 +74,21 @@ export function outcomeOf(game: CoachGame): Outcome | null {
   return null;
 }
 
-const isBad = (review: MoveReview) => review.quality === 'mistake' || review.quality === 'blunder';
-
 export function phaseOf(game: CoachGame): Phase {
   if (outcomeOf(game)) return 'over';
   const last = game.moves.at(-1);
   if (last?.color === game.userColor) {
     if (!last.review) return 'judging';
-    return isBad(last.review) && !game.accepted ? 'warning' : 'replying';
+    return isError(last.review.quality) && !game.accepted ? 'warning' : 'replying';
   }
   return new Chess(currentFen(game)).turn() === game.userColor ? 'user' : 'replying';
+}
+
+/** Quanto o coach espera (ms) antes de responder, para dar tempo de ver a avaliação do lance. */
+export function pauseBeforeReply(game: CoachGame): number {
+  const quality = game.moves.at(-1)?.review?.quality;
+  if (!quality || game.accepted) return 0; // nada a mostrar, ou o aviso já foi lido
+  return quality === 'best' || quality === 'good' || quality === 'book' ? 2000 : 3500;
 }
 
 function addMove(game: CoachGame, move: { from: string; to: string; promotion?: string }): CoachGame {
@@ -124,76 +130,104 @@ export function coachReducer(game: CoachGame, action: CoachAction): CoachGame {
   }
 }
 
-const DRAWS: Record<Exclude<Outcome['reason'], 'mate' | 'resign'>, { title: string; text: string }> =
-  {
-    stalemate: {
-      title: 'Empate por afogamento',
-      text: 'não tem nenhum lance legal, mas o rei não está em xeque. Isso se chama afogamento e empata na hora, mesmo que o outro lado tenha muito mais peças. Quando estiver ganhando, deixe sempre uma casa livre para o rei adversário ou jogue dando xeque.',
-    },
-    material: {
-      title: 'Empate por falta de peças',
-      text: 'As peças que sobraram não bastam para dar xeque-mate. Para vencer, guarde pelo menos um peão, uma torre ou a dama.',
-    },
-    repetition: {
-      title: 'Empate por repetição',
-      text: 'A mesma posição apareceu três vezes, e isso empata a partida. Se você está melhor, mude de plano antes da terceira vez.',
-    },
-    fifty: {
-      title: 'Empate pela regra dos 50 lances',
-      text: 'Foram 50 lances de cada lado sem captura e sem mexer peão, e isso empata a partida.',
-    },
-  };
+type OutcomeText = { title: Localized; text: Localized };
 
-export function describeOutcome(
-  { winner, reason }: Outcome,
-  game: CoachGame,
-): { title: string; text: string } {
-  const won = winner === game.userColor;
+const DRAWS: Record<Exclude<Outcome['reason'], 'mate' | 'resign' | 'stalemate'>, OutcomeText> = {
+  material: {
+    title: both('Empate por falta de peças', 'Draw: not enough pieces'),
+    text: both(
+      'O que sobrou não basta para dar mate. Para vencer, guarde pelo menos um peão, uma torre ou a dama.',
+      'What’s left can’t deliver checkmate. To win, hang on to at least a pawn, a rook or your queen.',
+    ),
+  },
+  repetition: {
+    title: both('Empate por repetição', 'Draw by repetition'),
+    text: both(
+      'A mesma posição apareceu três vezes. Se você está melhor, mude de plano antes da terceira.',
+      'The same position came up three times. If you’re ahead, change plans before the third one.',
+    ),
+  },
+  fifty: {
+    title: both('Empate pela regra dos 50 lances', 'Draw by the 50-move rule'),
+    text: both(
+      'Foram 50 lances de cada lado sem captura e sem mexer peão.',
+      'Both sides went 50 moves without a capture or a pawn move.',
+    ),
+  },
+};
+
+export function describeOutcome({ winner, reason }: Outcome, game: CoachGame): OutcomeText {
   if (reason === 'resign') {
     return {
-      title: 'Você desistiu',
-      text: 'A vitória fica com o coach. Analise a partida para ver onde ela mudou de rumo, ou continue de onde parou.',
+      title: both('Você desistiu', 'You resigned'),
+      text: both(
+        'Analise a partida para ver onde ela virou, ou continue de onde parou.',
+        'Analyze the game to see where it turned, or pick it up where you left off.',
+      ),
     };
   }
   if (reason === 'mate') {
-    return won
+    return winner === game.userColor
       ? {
-          title: 'Xeque-mate! Você venceu',
-          text: 'O rei do coach está em xeque e não tem como escapar.',
+          title: both('Xeque-mate! Você venceu', 'Checkmate! You won'),
+          text: both(
+            'O rei do coach está em xeque e não tem para onde ir.',
+            'The coach’s king is in check with nowhere to go.',
+          ),
         }
       : {
-          title: 'Xeque-mate. O coach venceu',
-          text: 'Seu rei está em xeque, e nenhum lance o salva: ele não pode fugir, e você não consegue bloquear nem capturar quem ataca.',
+          title: both('Xeque-mate. O coach venceu', 'Checkmate. The coach won'),
+          text: both(
+            'Seu rei está em xeque e não pode fugir. Também não dá para bloquear nem capturar quem ataca.',
+            'Your king is in check and can’t get away. You can’t block the attack or take the attacker either.',
+          ),
         };
   }
-  const { title, text } = DRAWS[reason];
-  if (reason !== 'stalemate') return { title, text };
-  const stuckIsUser = new Chess(currentFen(game)).turn() === game.userColor;
-  return { title, text: `${stuckIsUser ? 'Você' : 'O coach'} ${text}` };
+  if (reason === 'stalemate') {
+    const stuckIsUser = new Chess(currentFen(game)).turn() === game.userColor;
+    const pt = stuckIsUser ? 'Você' : 'O coach';
+    const en = stuckIsUser ? 'You have' : 'The coach has';
+    return {
+      title: both('Empate por afogamento', 'Draw by stalemate'),
+      text: both(
+        `${pt} não tem lance legal, mas o rei não está em xeque: isso empata na hora. Quando estiver ganhando, deixe uma casa livre para o rei adversário ou jogue dando xeque.`,
+        `${en} no legal move, but the king isn’t in check, so it’s a draw on the spot. When you’re winning, leave the enemy king a square or keep giving checks.`,
+      ),
+    };
+  }
+  return DRAWS[reason];
 }
 
 /** Valida um FEN vindo da URL e devolve a versão normalizada, ou o motivo da recusa. */
-export function readFen(fen: string): { fen: string } | { error: string } {
+export function readFen(fen: string): { fen: string } | { error: Localized } {
   let chess: Chess;
   try {
     chess = new Chess(fen);
   } catch {
-    return { error: 'O endereço traz uma posição que não pode ser lida.' };
+    return {
+      error: both('Não deu para ler a posição deste endereço.', 'Couldn’t read the position in this link.'),
+    };
   }
   const [waitingKing] = chess.findPiece({ type: 'k', color: otherColor(chess.turn()) });
   if (waitingKing && chess.isAttacked(waitingKing, chess.turn())) {
-    return { error: 'Nesta posição, o lado que acabou de jogar deixou o próprio rei em xeque.' };
+    return {
+      error: both(
+        'Quem acabou de jogar deixou o próprio rei em xeque, e isso não vale.',
+        'The side that just moved left its own king in check, and that isn’t legal.',
+      ),
+    };
   }
   return { fen: chess.fen() };
 }
 
+/** Em inglês, nas frases do chess.com: é o que translateTermination (src/data/pgn.ts) reconhece. */
 const TERMINATION: Record<Outcome['reason'], string> = {
-  mate: 'Xeque-mate',
-  stalemate: 'Empate por afogamento',
-  material: 'Empate por material insuficiente',
-  repetition: 'Empate por repetição',
-  fifty: 'Empate pela regra dos 50 lances',
-  resign: 'Desistência',
+  mate: 'won by checkmate',
+  resign: 'won by resignation',
+  stalemate: 'Game drawn by stalemate',
+  material: 'Game drawn by insufficient material',
+  repetition: 'Game drawn by repetition',
+  fifty: 'Game drawn by 50-move rule',
 };
 
 const twoDigits = (n: number) => String(n).padStart(2, '0');
@@ -202,15 +236,16 @@ const twoDigits = (n: number) => String(n).padStart(2, '0');
 export function gameToPgn(game: CoachGame, username: string | null): string {
   const chess = replay(game); // com posição própria, o chess.js já grava SetUp e FEN
   const outcome = outcomeOf(game);
-  const user = username ?? 'Você';
+  const user = username ?? t('Você', 'You');
   const date = new Date(game.startedAt);
   const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(twoDigits).join('.');
   const [utcDay = '', utcTime = ''] = date.toISOString().split(/[T.]/);
+  const players = game.userColor === 'w' ? { w: user, b: 'Coach' } : { w: 'Coach', b: user };
   const headers = {
-    Event: 'Treino com o coach',
+    Event: 'Blunder coach',
     Date: day,
-    White: game.userColor === 'w' ? user : 'Coach',
-    Black: game.userColor === 'b' ? user : 'Coach',
+    White: players.w,
+    Black: players.b,
     Result: !outcome
       ? '*'
       : outcome.winner === null
@@ -220,7 +255,11 @@ export function gameToPgn(game: CoachGame, username: string | null): string {
           : '0-1',
     UTCDate: utcDay.replaceAll('-', '.'),
     UTCTime: utcTime,
-    ...(outcome ? { Termination: TERMINATION[outcome.reason] } : {}),
+    ...(outcome ? {
+          Termination: outcome.winner
+            ? `${players[outcome.winner]} ${TERMINATION[outcome.reason]}`
+            : TERMINATION[outcome.reason],
+        } : {}),
   };
   for (const [key, value] of Object.entries(headers)) chess.setHeader(key, value);
   return chess.pgn();

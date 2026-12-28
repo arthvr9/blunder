@@ -1,10 +1,35 @@
 import { Chess, type Move } from 'chess.js';
 
-import type { Color, Game, GameReview, MoveQuality, MoveReview, PositionEval, Score } from '@/types';
+import { AppError, both } from '@/i18n';
+import {
+  type Color,
+  type Game,
+  type GameReview,
+  type MoveQuality,
+  type MoveReview,
+  type PositionEval,
+  REVIEW_VERSION,
+  type Score,
+} from '@/types';
 
-import { explainMove, playLine } from './explain';
+import { exchange, materialOf, playLine } from './board';
+import { explainMove } from './explain';
 import { gameSummary, gameTips, type JudgedMove } from './narrative';
-import { advantageSpans, classify, gameAccuracy, moveAccuracy, winPercent } from './score';
+import { type Book, EMPTY_BOOK, positionKey } from './openings';
+import { estimateRating } from './rating';
+import {
+  advantageSpans,
+  allowedMate,
+  decideQuality,
+  gameAccuracy,
+  isFlawless,
+  moveAccuracy,
+  wastedChance,
+  winPercent,
+} from './score';
+import { findSpecial, NO_PROBES, type Probes } from './special';
+import { type Pick, picker } from './text';
+import { abortError } from './uci';
 
 const PV_LIMIT = 8;
 
@@ -12,7 +37,7 @@ export function loadFen(fen: string): Chess {
   try {
     return new Chess(fen);
   } catch {
-    throw new Error('Posição inválida: o FEN não pôde ser lido.');
+    throw new AppError(both('Posição inválida: o FEN não pôde ser lido.', 'Invalid position: the FEN could not be read.'));
   }
 }
 
@@ -47,11 +72,16 @@ export function parseGame(pgn: string): ParsedGame {
   try {
     chess.loadPgn(pgn);
   } catch {
-    throw new Error('Não foi possível ler o PGN desta partida. Variantes como Chess960 não são suportadas.');
+    throw new AppError(
+      both(
+        'Não foi possível ler o PGN desta partida. Variantes como Chess960 não são suportadas.',
+        "This game's PGN could not be read. Variants such as Chess960 are not supported.",
+      ),
+    );
   }
   const moves = chess.history({ verbose: true });
   const first = moves[0];
-  if (!first) throw new Error('Esta partida não tem lances para analisar.');
+  if (!first) throw new AppError(both('Esta partida não tem lances para analisar.', 'This game has no moves to analyze.'));
   const comments = new Map(chess.getComments().map(({ fen, comment }) => [fen, comment]));
   return {
     moves,
@@ -80,26 +110,62 @@ export function correctEval(before: PositionEval, move: Move, after: PositionEva
   return { ...before, score: lines[0]?.score ?? after.score, lines };
 }
 
+/** O próprio lance entrega a peça que moveu ou permite um mate que não existia: é erro, não só chance perdida. */
+function harmsItself(move: Move, after: PositionEval, previous: MoveReview): boolean {
+  const matesMe = (score: Score) => score.type === 'mate' && score.winner !== move.color;
+  if (matesMe(after.score) && !matesMe(previous.scoreBefore)) return true;
+  const { gain, capture } = exchange(move.after, move.to);
+  return after.lines[0]?.pv[0] === capture?.lan && gain - materialOf(move) >= 2;
+}
+
 export function reviewMove(input: {
   move: Move;
   before: PositionEval;
   after: PositionEval;
-  ply: number;
-  clockSeconds: number | null;
-  previous: Move | null;
+  ply?: number;
+  clockSeconds?: number | null;
+  /** O lance do adversário antes deste, já julgado. Sem ele não há `miss`. */
+  previous?: { move: Move; review: MoveReview } | null;
+  book?: Book;
+  probes?: Probes;
+  pick?: Pick;
 }): JudgedMove {
-  const { move, before, after, ply, clockSeconds, previous } = input;
+  const { move, before, after, ply = 1, clockSeconds = null, previous = null } = input;
+  const { book = EMPTY_BOOK, probes = NO_PROBES, pick = picker() } = input;
   const winBefore = winPercent(before.score, move.color);
   const winAfter = winPercent(after.score, move.color);
   const loss = Math.max(0, winBefore - winAfter);
-  const position = new Chess(move.before);
-  const onlyMove = position.moves().length === 1;
-  // Sem linhas depois do lance = fim de jogo; aí vale o resultado real, não a sugestão da engine
-  // (ela não vê repetição e pode ter sugerido justamente o lance que empata).
-  const isEngineMove = before.lines[0]?.pv[0] === move.lan && after.lines.length > 0;
-  const threwStalemate = !onlyMove && winBefore >= 65 && new Chess(move.after).isStalemate();
-  const quality = threwStalemate ? 'blunder' : classify(loss, isEngineMove, onlyMove);
-  const { comment, tip, motif } = explainMove({ move, before, after, quality, onlyMove, previous });
+  const onlyMove = new Chess(move.before).moves().length === 1;
+  const special = findSpecial({ move, before, after, previous: previous?.move ?? null }, probes);
+  // A busca de antes já tinha olhado este lance sem ver mate: a diferença é só o horizonte dela.
+  const overlooked = before.lines.some(({ pv, score }) => pv[0] === move.lan && score.type === 'cp');
+  const opening = book.get(positionKey(move.after));
+  const quality = decideQuality({
+    loss,
+    // Sem linhas depois do lance = fim de jogo; aí vale o resultado real, não a sugestão da engine
+    // (ela não vê repetição e pode ter sugerido justamente o lance que empata).
+    isEngineMove: before.lines[0]?.pv[0] === move.lan && after.lines.length > 0,
+    onlyMove,
+    threwStalemate: winBefore >= 65 && new Chess(move.after).isStalemate(),
+    special: special?.quality ?? null,
+    allowedMate: overlooked ? null : allowedMate(before.score, after.score, move.color),
+    wastedChance:
+      previous !== null &&
+      wastedChance(previous.review.quality, 100 - previous.review.winBefore, winBefore, winAfter) &&
+      !harmsItself(move, after, previous.review),
+    inBook: opening !== undefined,
+  });
+  const { comment, tip, motif } = explainMove({
+    move,
+    before,
+    after,
+    quality,
+    special,
+    opening: opening ?? null,
+    onlyMove,
+    previous: previous?.move ?? null,
+    pick,
+  });
   const review: MoveReview = {
     ply,
     color: move.color,
@@ -112,7 +178,7 @@ export function reviewMove(input: {
     winBefore,
     winAfter,
     // Oscilação da engine entre duas posições não conta contra quem jogou o melhor lance.
-    accuracy: quality === 'best' ? 100 : moveAccuracy(loss),
+    accuracy: isFlawless(quality) ? 100 : moveAccuracy(loss),
     quality,
     alternatives: before.lines.flatMap(({ score, pv }) => {
       const line = playLine(before.fen, pv.slice(0, PV_LIMIT));
@@ -127,15 +193,20 @@ export function reviewMove(input: {
 }
 
 const emptyCounts = (): Record<MoveQuality, number> => ({
+  brilliant: 0,
+  great: 0,
+  tricky: 0,
   best: 0,
   good: 0,
+  book: 0,
   inaccuracy: 0,
   mistake: 0,
+  miss: 0,
   blunder: 0,
 });
 
-/** Monta a análise a partir das avaliações de cada posição (`evals[i]` = posição antes do lance i). */
-export function buildReview(game: Game, parsed: ParsedGame, evals: PositionEval[], depth: number): GameReview {
+/** Avaliação de cada posição, já com o empate por regra e a correção de `correctEval`. */
+function settleEvals(parsed: ParsedGame, evals: PositionEval[]): (i: number) => PositionEval {
   const corrected = [...evals];
   const at = (i: number): PositionEval => {
     const found = corrected[i];
@@ -147,16 +218,76 @@ export function buildReview(game: Game, parsed: ParsedGame, evals: PositionEval[
   for (const [i, move] of [...parsed.moves.entries()].reverse()) {
     corrected[i] = correctEval(at(i), move, at(i + 1));
   }
-  const judged = parsed.moves.map((move, i) =>
-    reviewMove({
-      move,
-      before: at(i),
-      after: at(i + 1),
-      ply: i + 1,
-      clockSeconds: parsed.clocks[i] ?? null,
-      previous: parsed.moves[i - 1] ?? null,
-    }),
-  );
+  return at;
+}
+
+const SLICE_MS = 8; // meio quadro a 60 Hz
+
+/**
+ * Pausa para chamar entre lances: passado o tempo da fatia, devolve a thread à tela. MessageChannel em
+ * vez de setTimeout, que o navegador atrasa para 1 s por chamada quando a aba está em segundo plano.
+ */
+function breather(signal?: AbortSignal): () => Promise<void> {
+  let start = performance.now();
+  return async () => {
+    if (signal?.aborted) throw abortError();
+    if (performance.now() - start < SLICE_MS) return;
+    await new Promise<void>((resolve) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        resolve();
+      };
+      port2.postMessage(null);
+    });
+    start = performance.now();
+  };
+}
+
+/** Posições a buscar para confirmar sacrifícios e ciladas. Costuma ser nenhuma ou uma por partida. */
+export async function missingProbes(parsed: ParsedGame, evals: PositionEval[], signal?: AbortSignal): Promise<string[]> {
+  const at = settleEvals(parsed, evals);
+  const probes = { known: new Map<string, PositionEval>(), missing: new Set<string>() };
+  const pause = breather(signal);
+  for (const [i, move] of parsed.moves.entries()) {
+    findSpecial({ move, before: at(i), after: at(i + 1), previous: parsed.moves[i - 1] ?? null }, probes);
+    await pause();
+  }
+  return [...probes.missing];
+}
+
+/** Monta a análise a partir das avaliações de cada posição (`evals[i]` = posição antes do lance i). */
+export async function buildReview(
+  game: Game,
+  parsed: ParsedGame,
+  evals: PositionEval[],
+  depth: number,
+  book: Book = EMPTY_BOOK,
+  probes: Probes = NO_PROBES,
+  signal?: AbortSignal,
+): Promise<GameReview> {
+  const at = settleEvals(parsed, evals);
+  const pick = picker();
+  const judged: JudgedMove[] = [];
+  const pause = breather(signal);
+  for (const [i, move] of parsed.moves.entries()) {
+    const previousMove = parsed.moves[i - 1];
+    const previousReview = judged[i - 1]?.review;
+    judged.push(
+      reviewMove({
+        move,
+        before: at(i),
+        after: at(i + 1),
+        ply: i + 1,
+        clockSeconds: parsed.clocks[i] ?? null,
+        previous: previousMove && previousReview ? { move: previousMove, review: previousReview } : null,
+        book,
+        probes,
+        pick,
+      }),
+    );
+    await pause();
+  }
   const moves = judged.map(({ review }) => review);
   const wins = parsed.positions.map((_, i) => winPercent(at(i).score, 'w'));
   const counts: Record<Color, Record<MoveQuality, number>> = { w: emptyCounts(), b: emptyCounts() };
@@ -166,6 +297,7 @@ export function buildReview(game: Game, parsed: ParsedGame, evals: PositionEval[
   const loss = (move: MoveReview) => move.winBefore - move.winAfter;
 
   return {
+    version: REVIEW_VERSION,
     gameId: game.id,
     depth,
     analyzedAt: Date.now(),
@@ -173,10 +305,11 @@ export function buildReview(game: Game, parsed: ParsedGame, evals: PositionEval[
     initialScore: at(0).score,
     moves,
     accuracy,
+    rating: { w: estimateRating(moves, 'w', game.timeClass), b: estimateRating(moves, 'b', game.timeClass) },
     counts,
     spans,
     turningPoints: moves
-      .filter((move) => move.quality !== 'best' && loss(move) >= 15)
+      .filter((move) => !isFlawless(move.quality) && loss(move) >= 15)
       .sort((a, b) => loss(b) - loss(a))
       .slice(0, 5)
       .map((move) => move.ply)

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { t, useLang, type Localized } from '@/i18n';
 import type { MoveQuality, Score } from '@/types';
 
 import { figurine, QUALITY } from './notation';
@@ -10,15 +11,19 @@ type CoachMessageProps = {
   /** Lance ou assunto: use moveLabel(move) para lances. */
   title: string;
   quality?: MoveQuality | null;
-  comment: string;
+  comment: Localized | string;
   /** Avaliação depois do lance: aparece em palavras, com o número ao lado. */
   score?: Score | null;
-  tip?: string | null;
+  tip?: Localized | string | null;
   /** O coach ainda está pensando; mantém o texto anterior esmaecido. */
   pending?: boolean;
   actions?: ReactNode;
 };
 
+const read = (text: Localized | string) =>
+  figurine(typeof text === 'string' ? text : t(text));
+
+/** O comentário de um lance, como num livro anotado. Fica bem dentro de `sheet`. */
 export function CoachMessage({
   title,
   quality,
@@ -28,35 +33,33 @@ export function CoachMessage({
   pending = false,
   actions,
 }: CoachMessageProps) {
+  useLang();
   return (
     <section
       aria-live="polite"
       aria-busy={pending}
-      style={{ borderColor: quality ? QUALITY[quality].color : 'var(--color-edge)' }}
-      className={`grid content-start gap-2 border-l-4 pl-4 transition-opacity ${pending ? 'opacity-60' : ''}`}
+      className={`grid content-start gap-3 transition-opacity ${pending ? 'opacity-60' : ''}`}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-xl">{title}</h2>
-        {quality && (
-          <p className="flex items-center gap-2 font-semibold">
-            <QualityMark quality={quality} className="size-6 text-sm" />
-            <span aria-hidden>{QUALITY[quality].label}</span>
+      <header>
+        <h2 className="notation flex items-center gap-2.5 text-xl">
+          {title}
+          {quality && <QualityMark quality={quality} className="size-7" />}
+        </h2>
+        {(quality || score) && (
+          <p className="mt-1 text-sm text-muted first-letter:uppercase">
+            {quality && <span aria-hidden>{QUALITY[quality].label}</span>}
+            {quality && score && ', '}
+            {score && `${describeScore(score)} (${formatScore(score)})`}
           </p>
         )}
-      </div>
-      <p className="max-w-prose">{figurine(comment)}</p>
-      {score && (
-        <p>
-          Agora: <strong>{describeScore(score)}</strong>{' '}
-          <span className="text-muted tabular-nums">({formatScore(score)})</span>
-        </p>
-      )}
+      </header>
+      <p className="max-w-[34rem]">{read(comment)}</p>
       {tip && (
-        <p className="max-w-prose text-muted">
-          <strong className="text-ink">Dica:</strong> {figurine(tip)}
+        <p className="max-w-[34rem]">
+          <strong>{t('Dica:', 'Tip:')}</strong> {read(tip)}
         </p>
       )}
-      {actions && <div className="mt-1 flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="mt-1 flex flex-wrap items-center gap-2">{actions}</div>}
     </section>
   );
 }

@@ -5,7 +5,7 @@ export function SideMark({ color }: { color: Color }) {
   return (
     <span
       aria-hidden
-      className={`inline-block size-3 shrink-0 rounded-sm ${color === 'w' ? 'bg-ivory' : 'bg-ebony ring-1 ring-edge'}`}
+      className={`inline-block size-3 shrink-0 rounded-sm ring-1 ring-edge ${color === 'w' ? 'bg-piece-white' : 'bg-ebony'}`}
     />
   );
 }

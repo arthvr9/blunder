@@ -1,37 +1,16 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 
-import type { Color, EngineLine, Game, PositionEval, Score } from '@/types';
+import { both } from '@/i18n';
+import type { Game } from '@/types';
 
-import { buildReview, parseGame, reviewMove, terminalEval } from './analysis';
+import { buildReview, parseGame, terminalEval } from './analysis';
 import { pickHumanMove } from './coach';
-import { playLine } from './explain';
+import { exchange } from './board';
 import { advantageSpans, classify, winPercent } from './score';
+import { cp, evalOf, judge, line, mate } from './test-helpers';
+import { phrase, picker } from './text';
 import { Iterations, parseInfo } from './uci';
-
-const cp = (value: number): Score => ({ type: 'cp', value });
-const mate = (moves: number, winner: Color): Score => ({ type: 'mate', moves, winner });
-const line = (score: Score, pv: string): EngineLine => ({ score, pv: pv.split(' ') });
-const evalOf = (fen: string, ...lines: EngineLine[]): PositionEval => ({
-  fen,
-  depth: 14,
-  score: lines[0]?.score ?? cp(0),
-  lines,
-});
-
-/** Julga um lance com as avaliações dadas; sem linhas depois, usa o fim de jogo real. */
-function judge(fen: string, uci: string, before: EngineLine[], after: EngineLine[]) {
-  const move = playLine(fen, [uci])[0];
-  if (!move) throw new Error('lance de teste ilegal');
-  return reviewMove({
-    move,
-    before: evalOf(fen, ...before),
-    after: terminalEval(new Chess(move.after), 14) ?? evalOf(move.after, ...after),
-    ply: 1,
-    clockSeconds: null,
-    previous: null,
-  }).review;
-}
 
 const gameOf = (pgn: string, extra: Partial<Game> = {}): Game => ({
   id: 'g1',
@@ -75,14 +54,13 @@ describe('UCI e score', () => {
   });
 
   it('classifica pela perda de chance de vitória', () => {
-    expect(classify(35, false, false)).toBe('blunder');
-    expect(classify(20, false, false)).toBe('mistake');
-    expect(classify(10, false, false)).toBe('inaccuracy');
-    expect(classify(9, false, false)).toBe('good');
-    expect(classify(40, true, false)).toBe('best');
-    expect(classify(40, false, true)).toBe('best');
+    expect(classify(35, false)).toBe('blunder');
+    expect(classify(20, false)).toBe('mistake');
+    expect(classify(10, false)).toBe('inaccuracy');
+    expect(classify(9, false)).toBe('good');
+    expect(classify(40, true)).toBe('best');
     // Trocar mate forçado por posição totalmente ganha não é erro grave.
-    expect(classify(100 - winPercent(cp(900), 'w'), false, false)).toBe('good');
+    expect(classify(100 - winPercent(cp(900), 'w'), false)).toBe('good');
   });
 
   it('reconhece posições terminais sem engine', () => {
@@ -109,9 +87,9 @@ describe('comentários', () => {
     const fen = 'rnbqkbnr/ppp1pppp/3p4/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
     const review = judge(fen, 'd1g4', [line(cp(50), 'd2d4 g8f6 b1c3 g7g6')], [line(cp(-900), 'c8g4 b1c3 g8f6 f2f3 g4d7')]);
     expect(review.quality).toBe('blunder');
-    expect(review.comment).toContain('Coloca a dama em g4 sem defesa: Bxg4 captura de graça');
-    expect(review.comment).toContain('Melhor era d4');
-    expect(review.tip).not.toContain('d4');
+    expect(review.comment.pt).toContain('Coloca a dama em g4 sem defesa: Bxg4 captura de graça');
+    expect(review.comment.pt).toContain('Melhor era d4');
+    expect(review.tip?.pt).not.toContain('d4');
   });
 
   it('não chama de pendurada a peça que só foi trocada', () => {
@@ -123,7 +101,7 @@ describe('comentários', () => {
       [line(cp(0), 'd7c6 d2d3 g8f6 b1c3')],
     );
     expect(review.quality).toBe('good');
-    expect(review.comment).toContain('Troca peças de mesmo valor');
+    expect(review.comment.pt).toContain('Troca peças de mesmo valor');
   });
 
   it('aponta mate perdido e mate permitido', () => {
@@ -133,8 +111,8 @@ describe('comentários', () => {
       [line(mate(1, 'w'), 'a1a8')],
       [line(cp(450), 'g8f8 b1b7 f8e8')],
     );
-    expect(missed.comment).toContain('Deixou passar xeque-mate em um lance: Ra8#');
-    expect(missed.tip).toContain('xeques');
+    expect(missed.comment.pt).toContain('Deixou passar xeque-mate em um lance: Ra8#');
+    expect(missed.tip?.pt).toContain('xeques');
 
     const allowed = judge(
       'rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2',
@@ -143,13 +121,13 @@ describe('comentários', () => {
       [line(mate(1, 'b'), 'd8h4')],
     );
     expect(allowed.quality).toBe('blunder');
-    expect(allowed.comment).toContain('Permite xeque-mate já na resposta: Qh4#');
+    expect(allowed.comment.pt).toContain('Permite xeque-mate já na resposta: Qh4#');
   });
 
   it('trata afogamento com posição ganha como erro grave', () => {
     const review = judge('7k/8/6K1/8/8/8/5Q2/8 w - - 0 1', 'f2f7', [line(mate(1, 'w'), 'f2f8')], []);
     expect(review).toMatchObject({ quality: 'blunder', winAfter: 50, scoreAfter: cp(0) });
-    expect(review.comment).toContain('Afogamento');
+    expect(review.comment.pt).toContain('Afogamento');
   });
 
   it.each([
@@ -188,14 +166,14 @@ describe('comentários', () => {
         'Permite Qxe4+, que captura o peão em e4 e ataca ao mesmo tempo o cavalo em e5, o rei em e1 e a torre em h1. Melhor era Qe2.',
     },
   ])('$name', ({ fen, uci, before, after, comment }) => {
-    expect(judge(fen, uci, [before], [after]).comment).toBe(comment);
+    expect(judge(fen, uci, [before], [after]).comment.pt).toBe(comment);
   });
 
   it('explica o lance bom pelo que ele resolve', () => {
     // 3... g6 tira a dama branca de cima de f7.
     const scholar = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
     const g6 = judge(scholar, 'g7g6', [line(cp(-40), 'g7g6 h5f3 g8f6')], [line(cp(-40), 'h5f3 g8f6 g1e2')]);
-    expect(g6.comment).toBe('Evita o xeque-mate que o adversário ameaçava com Qxf7#.');
+    expect(g6.comment.pt).toBe('Impede a ameaça de xeque-mate com Qxf7#.');
 
     const defended = judge(
       'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2',
@@ -203,7 +181,7 @@ describe('comentários', () => {
       [line(cp(30), 'b8c6 f1b5 a7a6')],
       [line(cp(30), 'f1b5 a7a6 b5a4')],
     );
-    expect(defended.comment).toBe('Defende o peão em e5, que estava na mira e sem defesa.');
+    expect(defended.comment.pt).toBe('Defende o peão em e5, na mira e até então sem defesa.');
 
     const quiet = judge(
       'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
@@ -211,17 +189,17 @@ describe('comentários', () => {
       [line(cp(20), 'a2a3 e7e5 c2c4')],
       [line(cp(20), 'e7e5 c2c4 g8f6')],
     );
-    expect(quiet.comment).toBe('É o lance recomendado aqui.');
+    expect(quiet.comment.pt).toBe('É o lance recomendado aqui.');
   });
 
   it('lance único nunca é erro', () => {
     const review = judge('k7/8/1K6/8/8/8/8/7R b - - 0 1', 'a8b8', [line(cp(500), 'a8b8 h1h8')], [line(mate(1, 'w'), 'h1h8')]);
-    expect(review).toMatchObject({ quality: 'best', tip: null, comment: 'Era o único lance legal.' });
+    expect(review).toMatchObject({ quality: 'best', tip: null, comment: { pt: 'Era o único lance legal.' } });
   });
 });
 
 describe('partida', () => {
-  it('monta a análise de uma partida que começa com as pretas e tem relógio', () => {
+  it('monta a análise de uma partida que começa com as pretas e tem relógio', async () => {
     const pgn = `[SetUp "1"]
 [FEN "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"]
 
@@ -237,29 +215,52 @@ describe('partida', () => {
       evalOf(afterA3, line(mate(1, 'b'), 'd8h4')),
       end,
     ];
-    const review = buildReview(gameOf(pgn, { result: '0-1' }), parsed, evals, 14);
+    const review = await buildReview(gameOf(pgn, { result: '0-1' }), parsed, evals, 14);
     expect(review.initialFen).toBe(start);
     expect(review.moves.map((move) => [move.ply, move.color, move.clockSeconds])).toEqual([
       [1, 'b', 179.9],
       [2, 'w', 3605],
       [3, 'b', 170],
     ]);
-    expect(review.moves[0]?.comment).toContain('Qh4#');
-    expect(review.moves[2]).toMatchObject({ quality: 'best', accuracy: 100, comment: 'Xeque-mate.' });
+    expect(review.moves[0]?.comment.pt).toContain('Qh4#');
+    expect(review.moves[2]).toMatchObject({ quality: 'best', accuracy: 100, comment: { pt: 'Xeque-mate.', en: 'Checkmate.' } });
     expect(review.turningPoints).toEqual([1, 2]);
-    expect(review.summary).toContain('As pretas venceram por xeque-mate.');
+    expect(review.summary.pt).toContain('As pretas venceram por xeque-mate.');
     expect(review.tips.w.length).toBeGreaterThanOrEqual(2);
     expect(review.tips.b.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('vale empate quando a partida termina por repetição, mesmo com vantagem da engine', () => {
+  it('vale empate quando a partida termina por repetição, mesmo com vantagem da engine', async () => {
     const pgn = '1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 1/2-1/2';
     const parsed = parseGame(pgn);
     const evals = parsed.positions.map((fen) => evalOf(fen, line(cp(-500), new Chess(fen).turn() === 'w' ? 'e2e4' : 'f6g8')));
-    const last = buildReview(gameOf(pgn, { result: '1/2-1/2' }), parsed, evals, 14).moves.at(-1);
+    const game = gameOf(pgn, { result: '1/2-1/2' });
+    const canceled = buildReview(game, parsed, evals, 14, undefined, undefined, AbortSignal.abort());
+    await expect(canceled).rejects.toMatchObject({ name: 'AbortError' });
+    const { moves } = await buildReview(game, parsed, evals, 14);
+    const last = moves.at(-1);
     expect(last?.scoreAfter).toEqual(cp(0));
-    expect(last?.comment).toContain('repetição de posição');
+    expect(last?.comment.pt).toContain('repetição de posição');
     expect(last?.quality).toBe('blunder');
+  });
+});
+
+describe('tabuleiro e textos', () => {
+  it('avalia trocas só com lances legais', () => {
+    // Torre por bispo.
+    expect(exchange('4k3/8/2p5/3r4/4B3/8/8/4K3 w - - 0 1', 'd5').gain).toBe(2);
+    // Bispo cravado no rei não captura.
+    expect(exchange('4r1k1/8/8/3n4/4B3/8/8/4K3 w - - 0 1', 'd5')).toEqual({ gain: 0, capture: null });
+  });
+
+  it('reveza as frases de um padrão em ordem fixa', () => {
+    const text = phrase('x', both('a', 'A'), both('b', 'B'));
+    const run = (start?: number) => {
+      const pick = picker(start);
+      return [pick(text), pick(phrase('outro', both('z', 'Z'))), pick(text), pick(text)].map(({ pt }) => pt);
+    };
+    expect(run()).toEqual(['a', 'z', 'b', 'a']);
+    expect(run(1)).toEqual(['b', 'z', 'a', 'b']);
   });
 });
 

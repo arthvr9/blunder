@@ -6,7 +6,7 @@ type FieldProps = { label: string; hint?: string; error?: string | null } & (
 );
 
 export const controlClass =
-  'w-full min-h-11 rounded-md border border-edge bg-sunken px-3 py-2 text-ink placeholder:text-edge aria-invalid:border-blunder disabled:opacity-50';
+  'w-full min-h-11 rounded-md border border-edge bg-sunken px-3 py-2 text-ink placeholder:text-muted aria-invalid:border-danger disabled:opacity-50';
 
 export function Field({ label, hint, error, className = '', ...props }: FieldProps) {
   const id = useId();
@@ -25,7 +25,7 @@ export function Field({ label, hint, error, className = '', ...props }: FieldPro
         <p
           id={`${id}-note`}
           role={error ? 'alert' : undefined}
-          className={`text-sm ${error ? 'text-blunder' : 'text-muted'}`}
+          className={`text-sm ${error ? 'text-danger' : 'text-muted'}`}
         >
           {error || hint}
         </p>

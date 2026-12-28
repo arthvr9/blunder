@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 
-import type { Game, TimeClass } from '@/types';
+import { AppError, both, t, type Localized } from '../i18n';
+import type { Game, TimeClass } from '../types';
 
 type Headers = Record<string, string | undefined>;
 
@@ -18,26 +19,33 @@ export function openingName(ecoUrl: string | null | undefined): string | null {
     .replace(/\b(Caro) (Kann)\b|\b(Nimzo) (Indian)\b/g, (match) => match.replace(' ', '-'));
 }
 
-const TERMINATIONS: [RegExp, string][] = [
-  [/ won by resignation$/, ' venceu por desistência'],
-  [/ won on time$/, ' venceu no tempo'],
-  [/ won by checkmate$/, ' venceu por xeque-mate'],
-  [/ won - game abandoned$/, ' venceu por abandono'],
-  [/^Game drawn by agreement$/, 'Empate por acordo'],
-  [/^Game drawn by repetition$/, 'Empate por repetição'],
-  [/^Game drawn by stalemate$/, 'Empate por afogamento'],
-  [/^Game drawn by insufficient material$/, 'Empate por material insuficiente'],
-  [/^Game drawn by timeout vs insufficient material$/, 'Empate: tempo esgotado contra material insuficiente'],
-  [/^Game drawn by 50-move rule$/, 'Empate pela regra dos 50 lances'],
-  [/^Game aborted$/, 'Partida cancelada'],
-  [/^Time forfeit$/i, 'Tempo esgotado'],
-  [/^Abandoned$/i, 'Abandono'],
+const TERMINATIONS: [RegExp, Localized][] = [
+  [/ won by resignation$/, both(' venceu por desistência', ' won by resignation')],
+  [/ won on time$/, both(' venceu no tempo', ' won on time')],
+  [/ won by checkmate$/, both(' venceu por xeque-mate', ' won by checkmate')],
+  [/ won - game abandoned$/, both(' venceu por abandono', ' won by abandonment')],
+  [/^Game drawn by agreement$/, both('Empate por acordo', 'Draw by agreement')],
+  [/^Game drawn by repetition$/, both('Empate por repetição', 'Draw by repetition')],
+  [/^Game drawn by stalemate$/, both('Empate por afogamento', 'Draw by stalemate')],
+  [/^Game drawn by insufficient material$/, both('Empate por material insuficiente', 'Draw by insufficient material')],
+  [
+    /^Game drawn by timeout vs insufficient material$/,
+    both('Empate: tempo esgotado contra material insuficiente', 'Draw: timeout vs insufficient material'),
+  ],
+  [/^Game drawn by 50-move rule$/, both('Empate pela regra dos 50 lances', 'Draw by the 50-move rule')],
+  [/^Game aborted$/, both('Partida cancelada', 'Game aborted')],
+  [/^Time forfeit$/i, both('Tempo esgotado', 'Time forfeit')],
+  [/^Abandoned$/i, both('Abandono', 'Abandoned')],
 ];
 
 /** Traduz o header Termination; texto desconhecido passa como veio. */
-export function translateTermination(text: string | undefined): string | null {
+export function translateTermination(text: string | undefined): Localized | null {
   const found = TERMINATIONS.find(([pattern]) => text && pattern.test(text));
-  return found && text ? text.replace(found[0], found[1]) : known(text);
+  if (found && text) {
+    return both(text.replace(found[0], found[1].pt), text.replace(found[0], found[1].en));
+  }
+  const raw = known(text);
+  return raw ? both(raw, raw) : null;
 }
 
 export const resultOf = (text: string | undefined): Game['result'] =>
@@ -75,28 +83,28 @@ function hash(text: string): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-/** Importa um PGN colado. Lança Error com mensagem pt-BR se inválido. */
+/** Importa um PGN colado. Lança AppError se inválido. */
 export function gameFromPgn(input: string): Game {
   const pgn = input.trim();
-  if (!pgn) throw new Error('Cole o PGN de uma partida.');
+  if (!pgn) throw new AppError(both('Cole o PGN de uma partida.', 'Paste the PGN of a game.'));
   if ((pgn.match(/^\[Event /gm)?.length ?? 0) > 1) {
-    throw new Error('Há mais de uma partida nesse PGN. Cole uma de cada vez.');
+    throw new AppError(both('Há mais de uma partida nesse PGN. Cole uma de cada vez.', 'There is more than one game in this PGN. Paste one at a time.'));
   }
 
   const chess = new Chess();
   try {
     chess.loadPgn(pgn);
   } catch {
-    throw new Error('PGN inválido. Confira se o texto foi copiado por inteiro e se os lances são legais.');
+    throw new AppError(both('PGN inválido. Confira se o texto foi copiado por inteiro e se os lances são legais.', 'Invalid PGN. Check that you copied all of it and that the moves are legal.'));
   }
   const moves = chess.history();
-  if (moves.length === 0) throw new Error('Esse PGN não tem nenhum lance.');
-  if (moves.includes('--')) throw new Error('Esse PGN tem lances nulos e não pode ser analisado.');
+  if (moves.length === 0) throw new AppError(both('Esse PGN não tem nenhum lance.', 'This PGN has no moves.'));
+  if (moves.includes('--')) throw new AppError(both('Esse PGN tem lances nulos e não pode ser analisado.', 'This PGN has null moves and cannot be analyzed.'));
 
   const h: Headers = chess.getHeaders();
   const variant = known(h.Variant);
   if (variant && !/^(standard|chess|from position)$/i.test(variant)) {
-    throw new Error(`Só partidas de xadrez padrão podem ser analisadas (esta é ${variant}).`);
+    throw new AppError(both(`Só partidas de xadrez padrão podem ser analisadas (esta é ${variant}).`, `Only standard chess games can be analyzed (this one is ${variant}).`));
   }
 
   const onBoard = chess.isCheckmate()
@@ -111,8 +119,8 @@ export function gameFromPgn(input: string): Game {
     id: `pgn-${hash(pgn.replace(/\s+/g, ' '))}`,
     url: link ?? null,
     pgn,
-    white: { username: known(h.White) ?? 'Brancas', rating: rating(h.WhiteElo) },
-    black: { username: known(h.Black) ?? 'Pretas', rating: rating(h.BlackElo) },
+    white: { username: known(h.White) ?? t('Brancas', 'White'), rating: rating(h.WhiteElo) },
+    black: { username: known(h.Black) ?? t('Pretas', 'Black'), rating: rating(h.BlackElo) },
     result: result === '*' ? onBoard : result,
     termination: translateTermination(h.Termination),
     timeClass: timeClassOf(timeControl),

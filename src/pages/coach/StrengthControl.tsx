@@ -1,18 +1,24 @@
 import { useId } from 'react';
 
+import { both, t, useLang, type Localized } from '@/i18n';
+
 import { usePreference } from './preferences';
 
-const LEVELS: [number, string][] = [
-  [2400, 'Nível de mestre'],
-  [2000, 'Muito forte'],
-  [1600, 'Forte'],
-  [1200, 'Experiente'],
-  [800, 'Intermediário'],
-  [400, 'Casual'],
-  [0, 'Iniciante'],
+const LEVELS: [number, Localized][] = [
+  [2400, both('Mestre', 'Master')],
+  [2000, both('Muito forte', 'Very strong')],
+  [1600, both('Forte', 'Strong')],
+  [1200, both('Experiente', 'Experienced')],
+  [800, both('Intermediário', 'Intermediate')],
+  [400, both('Casual', 'Casual')],
+  [0, both('Iniciante', 'Beginner')],
 ];
 
-const nameOf = (strength: number) => LEVELS.find(([from]) => strength >= from)?.[1] ?? '';
+/** "Iniciante (200)" */
+export function strengthName(strength: number): string {
+  const level = LEVELS.find(([from]) => strength >= from);
+  return level ? `${t(level[1])} (${strength})` : String(strength);
+}
 
 export function useStrength(): [number, (value: string) => void] {
   const [stored, setStored] = usePreference('coach-forca', '200');
@@ -23,16 +29,15 @@ export function useStrength(): [number, (value: string) => void] {
 type StrengthControlProps = { value: number; onChange: (value: string) => void };
 
 export function StrengthControl({ value, onChange }: StrengthControlProps) {
+  useLang();
   const id = useId();
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <label htmlFor={id} className="font-semibold">
-          Força do coach
+          {t('Força do coach', 'Coach strength')}
         </label>
-        <output htmlFor={id}>
-          {nameOf(value)} <span className="text-muted tabular-nums">({value})</span>
-        </output>
+        <output htmlFor={id}>{strengthName(value)}</output>
       </div>
       <input
         id={id}
@@ -41,17 +46,16 @@ export function StrengthControl({ value, onChange }: StrengthControlProps) {
         max={2800}
         step={100}
         value={value}
-        aria-valuetext={`${nameOf(value)}, ${value}`}
+        aria-valuetext={strengthName(value)}
         aria-describedby={`${id}-note`}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full cursor-pointer accent-ivory"
+        className="h-11 w-full cursor-pointer accent-ink"
       />
-      <div aria-hidden className="-mt-2 flex justify-between text-sm text-muted">
-        <span>Mais fraco</span>
-        <span>Mais forte</span>
-      </div>
       <p id={`${id}-note`} className="text-sm text-muted">
-        É uma força aproximada. O número não equivale ao rating do chess.com.
+        {t(
+          'É aproximada, e não bate com o rating do chess.com.',
+          'It’s approximate and doesn’t match chess.com ratings.',
+        )}
       </p>
     </div>
   );

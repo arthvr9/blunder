@@ -58,7 +58,7 @@ test('mapeia a partida do chess.com', () => {
     white: { username: 'Hikaru', rating: 2354 },
     black: { username: 'Godswill', rating: 2167 },
     result: '1-0',
-    termination: 'Hikaru venceu por desistência',
+    termination: { pt: 'Hikaru venceu por desistência', en: 'Hikaru won by resignation' },
     timeClass: 'blitz',
     timeControl: '180',
     endTime: 1389052479000,
@@ -115,7 +115,7 @@ test.each([
 ])('recusa %s sem chamar o chess.com', async (path) => {
   const { status, body } = await call(path);
   expect(status).toBe(400);
-  expect(body.error).toEqual(expect.any(String));
+  expect(body.error).toEqual({ pt: expect.any(String), en: expect.any(String) });
   expect(upstream).not.toHaveBeenCalled();
 });
 
@@ -137,7 +137,7 @@ test.each<[string, number, () => Promise<Response>]>([
 });
 
 test('rota desconhecida da API é 404 JSON e front ausente é avisado', async () => {
-  expect(await call('/api/nada')).toEqual({ status: 404, body: { error: 'Rota não encontrada.' } });
+  expect(await call('/api/nada')).toEqual({ status: 404, body: { error: { pt: 'Rota não encontrada.', en: 'Route not found.' } } });
   const page = await realFetch(`${base}/partida/live-1`);
   expect(page.status).toBe(503);
   expect(await page.text()).toContain('npm run build');
@@ -151,7 +151,7 @@ test('limita buscas por visitante, e não todo mundo junto', async () => {
   for (let i = 0; i < 60; i++) expect((await from('203.0.113.7')).status).toBe(400);
   const blocked = await from('203.0.113.7');
   expect(blocked.status).toBe(429);
-  expect(await blocked.json()).toEqual({ error: expect.stringContaining('Espere um minuto') });
+  expect(await blocked.json()).toEqual({ error: { pt: expect.stringContaining('Espere um minuto'), en: expect.stringContaining('Wait a minute') } });
   expect((await from('203.0.113.8')).status).toBe(400);
 });
 

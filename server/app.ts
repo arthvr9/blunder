@@ -5,29 +5,31 @@ import express, { type ErrorRequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 
+import { both, type Localized } from '../src/i18n';
+
 import { getGames, getMonths, HttpError } from './chesscom';
 
 // Entram numa URL externa: só estes caracteres passam.
 const username = z.string().regex(/^[A-Za-z0-9_-]{1,50}$/).toLowerCase();
 const month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/);
 
-function valid(schema: z.ZodType<string>, value: string, message: string): string {
+function valid(schema: z.ZodType<string>, value: string, message: Localized): string {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new HttpError(400, message);
   return parsed.data;
 }
 const validUser = (value: string) =>
-  valid(username, value, 'Nome de usuário inválido. Use só letras, números, "_" e "-".');
+  valid(username, value, both('Nome de usuário inválido. Use só letras, números, "_" e "-".', 'Invalid username. Use only letters, numbers, "_" and "-".'));
 
 const onError: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) return next(error);
   if (error instanceof HttpError) {
-    res.status(error.status).json({ error: error.message });
+    res.status(error.status).json({ error: error.text });
   } else if (error instanceof URIError) {
-    res.status(400).json({ error: 'Endereço inválido.' });
+    res.status(400).json({ error: both('Endereço inválido.', 'Invalid address.') });
   } else {
     console.error(error);
-    res.status(500).json({ error: 'Erro interno do servidor.' });
+    res.status(500).json({ error: both('Erro interno do servidor.', 'Internal server error.') });
   }
 };
 
@@ -45,7 +47,7 @@ export function createApp(dist?: string) {
       limit: 60,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      message: { error: 'Muitas buscas seguidas. Espere um minuto e tente de novo.' },
+      message: { error: both('Muitas buscas seguidas. Espere um minuto e tente de novo.', 'Too many searches in a row. Wait a minute and try again.') },
     }),
   );
 
@@ -54,10 +56,10 @@ export function createApp(dist?: string) {
   });
   app.get('/api/players/:username/games/:month', async (req, res) => {
     const user = validUser(req.params.username);
-    res.json(await getGames(user, valid(month, req.params.month, 'Mês inválido. Use o formato AAAA-MM.')));
+    res.json(await getGames(user, valid(month, req.params.month, both('Mês inválido. Use o formato AAAA-MM.', 'Invalid month. Use the YYYY-MM format.'))));
   });
   app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'Rota não encontrada.' });
+    res.status(404).json({ error: both('Rota não encontrada.', 'Route not found.') });
   });
 
   if (dist) {

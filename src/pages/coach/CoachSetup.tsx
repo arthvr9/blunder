@@ -1,50 +1,86 @@
+import { useQuery } from '@tanstack/react-query';
 import { DEFAULT_POSITION } from 'chess.js';
+import { useId } from 'react';
 
 import { Board } from '@/components/Board';
-import { SideMark } from '@/components/SideMark';
+import { EvalBar } from '@/components/EvalBar';
+import { Piece } from '@/components/Piece';
+import { PlayerBar } from '@/components/PlayerBar';
 import { Button } from '@/components/ui/Button';
+import { getSettings } from '@/data';
+import { t, useLang } from '@/i18n';
 import type { Color } from '@/types';
 
+import { otherColor } from './game';
+import { GameTable } from './GameTable';
 import { usePreference } from './preferences';
-import { StrengthControl, useStrength } from './StrengthControl';
-
-const COLORS: { value: string; label: string; marks: Color[] }[] = [
-  { value: 'w', label: 'Brancas', marks: ['w'] },
-  { value: 'b', label: 'Pretas', marks: ['b'] },
-  { value: 'sorteio', label: 'Sorteio', marks: ['w', 'b'] },
-];
+import { StrengthControl, strengthName, useStrength } from './StrengthControl';
 
 export function CoachSetup({ onStart }: { onStart: (color: Color) => void }) {
+  useLang();
+  const formId = useId();
   const [color, setColor] = usePreference('coach-cor', 'w');
   const [strength, setStrength] = useStrength();
+  const [showBar] = usePreference('coach-barra', 'sim');
+  const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings, networkMode: 'always' });
+  const side: Color = color === 'b' ? 'b' : 'w';
+  const options: { value: string; label: string; kings: Color[] }[] = [
+    { value: 'w', label: t('Brancas', 'White'), kings: ['w'] },
+    { value: 'b', label: t('Pretas', 'Black'), kings: ['b'] },
+    { value: 'sorteio', label: t('Sorteio', 'Random'), kings: ['w', 'b'] },
+  ];
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)]">
-      <div className="hidden [--board-room:4.5rem] lg:block lg:w-[min(52vw,100dvh-5rem)]">
-        <Board fen={DEFAULT_POSITION} orientation={color === 'b' ? 'b' : 'w'} />
-      </div>
+    <GameTable
+      // Mesma geometria da partida: ao começar, só a planilha muda.
+      bar={showBar === 'sim' && <EvalBar score={{ type: 'cp', value: 0 }} orientation={side} />}
+      top={
+        <PlayerBar color={otherColor(side)} name="Coach" clock={null} active={false}>
+          <span className="text-muted">{strengthName(strength)}</span>
+        </PlayerBar>
+      }
+      board={<Board fen={DEFAULT_POSITION} orientation={side} />}
+      bottom={
+        <PlayerBar
+          color={side}
+          name={settings.data?.username ?? t('Você', 'You')}
+          clock={null}
+          active={false}
+        />
+      }
+      controls={
+        <div className="flex">
+          <Button type="submit" form={formId} variant="primary" className="px-8! max-sm:flex-1 lg:ml-auto">
+            {t('Começar partida', 'Start game')}
+          </Button>
+        </div>
+      }
+    >
       <form
-        className="grid max-w-xl content-start gap-8"
+        id={formId}
+        className="grid max-w-[36rem] content-start gap-8 p-4 lg:p-6"
         onSubmit={(event) => {
           event.preventDefault();
           if (color === 'w' || color === 'b') onStart(color);
           else onStart(Math.random() < 0.5 ? 'w' : 'b');
         }}
       >
-        <div className="grid gap-2">
-          <h1 className="text-2xl">Jogue contra o coach</h1>
-          <p className="text-muted">
-            O coach comenta cada lance seu. Se você errar feio, ele para, explica e deixa você voltar
-            atrás.
+        <div className="grid gap-3">
+          <h1 className="text-xl">{t('Jogue contra o coach', 'Play the coach')}</h1>
+          <p>
+            {t(
+              'Ele comenta cada lance seu. Se você errar feio, ele para, explica e deixa você voltar atrás.',
+              'It comments on every move you make. If you blunder, it stops, explains why and lets you take it back.',
+            )}
           </p>
         </div>
         <fieldset>
-          <legend className="mb-1.5 font-semibold">Você joga de</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {COLORS.map(({ value, label, marks }) => (
+          <legend className="mb-1.5 font-semibold">{t('Você joga de', 'You play')}</legend>
+          <div className="grid max-w-96 grid-cols-3 gap-1">
+            {options.map(({ value, label, kings }) => (
               <label
                 key={value}
-                className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-md border border-edge px-2 font-semibold hover:bg-raised has-checked:border-ivory has-checked:bg-ivory has-checked:text-ebony has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+                className="grid cursor-pointer grid-cols-[minmax(0,1fr)] justify-items-center gap-1 rounded-md p-1 pb-1.5 font-semibold hover:bg-raised has-checked:bg-ink has-checked:text-ground has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
               >
                 <input
                   type="radio"
@@ -54,9 +90,14 @@ export function CoachSetup({ onStart }: { onStart: (color: Color) => void }) {
                   onChange={() => setColor(value)}
                   className="sr-only"
                 />
-                <span className="flex gap-0.5 rounded-sm bg-board-dark p-1">
-                  {marks.map((mark) => (
-                    <SideMark key={mark} color={mark} />
+                <span className="flex h-20 w-full justify-center rounded-sm bg-board-dark p-1.5">
+                  {kings.map((king) => (
+                    <Piece
+                      key={king}
+                      color={king}
+                      type="k"
+                      className={kings.length > 1 ? 'h-full min-w-0 not-first:-ml-5' : 'h-full'}
+                    />
                   ))}
                 </span>
                 {label}
@@ -65,10 +106,7 @@ export function CoachSetup({ onStart }: { onStart: (color: Color) => void }) {
           </div>
         </fieldset>
         <StrengthControl value={strength} onChange={setStrength} />
-        <Button type="submit" variant="primary" className="justify-self-start px-8">
-          Começar partida
-        </Button>
       </form>
-    </div>
+    </GameTable>
   );
 }

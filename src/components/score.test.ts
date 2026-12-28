@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setLang } from '@/i18n';
 
 import { describeMove, figurine, moveLabel } from './notation';
 import { describeScore, formatScore, winPercent } from './score';
@@ -48,5 +50,23 @@ describe('notação', () => {
   it('numera pelo FEN', () => {
     const fenBefore = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 12';
     expect(moveLabel({ color: 'b', san: 'Nf6', fenBefore })).toBe('12… ♘f6');
+  });
+});
+
+describe('em inglês', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', { setItem: () => undefined });
+    setLang('en');
+  });
+  afterEach(() => {
+    setLang('pt');
+    vi.unstubAllGlobals();
+  });
+
+  it('usa ponto decimal e lê o lance e a avaliação', () => {
+    expect(formatScore({ type: 'cp', value: -1234 })).toBe('−12.3');
+    expect(describeScore({ type: 'cp', value: 200 })).toBe('white is better');
+    expect(describeScore({ type: 'mate', moves: 2, winner: 'b' })).toBe('black has mate in 2');
+    expect(describeMove('exd8=Q+')).toBe('Pawn takes on d8 and becomes a queen, check');
   });
 });
