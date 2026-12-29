@@ -1,5 +1,7 @@
 import type { Color, PieceSymbol } from 'chess.js';
 
+import { type PIECE_SETS, useLook } from '@/theme';
+
 // Conjunto mpchess, de Maxime Chupin (GPL v3+). Ver src/assets/figurinas/LEIA-ME.md.
 const MM = 'matrix(1.07361 0 0 1 -.233 -286.97)';
 const PX = 'scale(.26458)';
@@ -53,10 +55,28 @@ const SHAPES: Record<`${Color}${PieceSymbol}`, [transform: string, d: string][]>
   ],
 };
 
-type PieceProps = { color: Color; type: PieceSymbol; className?: string };
+type PieceProps = {
+  color: Color;
+  type: PieceSymbol;
+  className?: string;
+  /** Força um conjunto; sem isto, vale o escolhido em Aparência. */
+  set?: (typeof PIECE_SETS)[number]['id'];
+};
 
 /** Peça do tabuleiro. Decorativa: o texto ao lado diz qual é. */
-export function Piece({ color, type, className = 'size-full' }: PieceProps) {
+export function Piece({ color, type, className = 'size-full', set }: PieceProps) {
+  const { pieces } = useLook();
+  const chosen = set ?? pieces;
+  if (chosen !== 'blunder') {
+    return (
+      <img
+        src={`/pecas/${chosen}/${color}${type}.svg`}
+        alt=""
+        draggable={false}
+        className={`${className} aspect-square object-contain`}
+      />
+    );
+  }
   return (
     <svg
       aria-hidden

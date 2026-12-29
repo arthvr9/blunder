@@ -20,7 +20,7 @@ type AdvantageChartProps = {
 
 const SPAN_CLASS: Record<AdvantageSpan['side'], string> = {
   w: 'bg-ivory text-ebony',
-  b: 'bg-ebony text-ink',
+  b: 'bg-ebony text-ivory',
   equal: 'bg-cloth',
 };
 
@@ -99,7 +99,7 @@ export function AdvantageChart({
       {hoverPly !== null && (
         <p
           aria-hidden
-          className="pointer-events-none absolute bottom-full z-40 mb-1 flex -translate-x-1/2 items-center gap-2 rounded-sm bg-ebony px-2.5 py-1 text-sm whitespace-nowrap"
+          className="pointer-events-none absolute bottom-full z-40 mb-1 flex -translate-x-1/2 items-center gap-2 rounded-sm bg-ebony px-2.5 py-1 text-sm whitespace-nowrap text-ivory"
           style={{ left: `clamp(9rem, ${x(hoverPly)}%, 100% - 9rem)` }}
         >
           <strong className="notation">

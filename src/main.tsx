@@ -7,6 +7,7 @@ import '@fontsource-variable/rosario/index.css';
 
 import { App } from './App';
 import './styles/index.css';
+import './theme';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Elemento #root não encontrado');

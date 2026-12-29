@@ -19,6 +19,7 @@ it's live at [blunder.lat](https://blunder.lat), in english and portuguese.
 - **has a coach to play against**, as weak or strong as you want. if you mess up badly it stops, explains and lets you take the move back
 - **turns your own mistakes into puzzles**, so you can stop making the same ones (in theory)
 - **lets you draw arrows on the board**, right click and drag to plan your next moves. left click clears them
+- **looks however you want**, with six piece sets (one of them is kittens), four themes and a box for your own css
 - **exports the game as pgn**, with the marks, evals and comments, so you can open it on lichess or wherever
 
 you can also pick up any position from a game and keep playing it against the coach, or paste a pgn if the game isn't from chess.com.
@@ -70,7 +71,7 @@ if you want that on your fork: change the repo and domain in [ci.yml](.github/wo
 
 ## credits
 
-[stockfish](https://stockfishchess.org) through [stockfish.js](https://github.com/nmrugg/stockfish.js) and [chess.js](https://github.com/jhlywa/chess.js). pieces are [mpchess](https://github.com/chupinmaxime) by maxime chupin (gpl), fonts are [besley](https://github.com/indestructible-type/Besley) and [rosario](https://github.com/Omnibus-Type/Rosario) (ofl). sounds are from [100 cc0 sfx](https://opengameart.org/content/100-cc0-sfx) by rubberduck and opening names from [lichess](https://github.com/lichess-org/chess-openings) (cc0).
+[stockfish](https://stockfishchess.org) through [stockfish.js](https://github.com/nmrugg/stockfish.js) and [chess.js](https://github.com/jhlywa/chess.js). pieces are [mpchess](https://github.com/chupinmaxime) by maxime chupin (gpl), the kittens were made for blunder and the other sets are credited [here](public/pecas/LEIA-ME.md). fonts are [besley](https://github.com/indestructible-type/Besley) and [rosario](https://github.com/Omnibus-Type/Rosario) (ofl). sounds are from [100 cc0 sfx](https://opengameart.org/content/100-cc0-sfx) by rubberduck and opening names from [lichess](https://github.com/lichess-org/chess-openings) (cc0).
 
 not affiliated with chess.com in any way. licensed under [gpl-3.0](LICENSE).
 

@@ -346,7 +346,7 @@ export function Board({
         {(userArrows.length > 0 || drawing) && (
           <svg
             viewBox="0 0 8 8"
-            className="pointer-events-none absolute inset-0 z-20 size-full opacity-85 [&_path]:animate-none"
+            className="pointer-events-none absolute inset-0 z-20 size-full opacity-85 [&_*]:animate-none"
           >
             {[...userArrows, ...(drawing ? [drawing] : [])].map(
               ({ from, to }, index) =>

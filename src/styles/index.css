@@ -137,6 +137,96 @@
   border-radius: var(--radius-sm);
 }
 
+/*
+ * Temas prontos, escolhidos em /aparencia. Mesmos nomes de cor, na mesa e na planilha.
+ * O CSS de quem usa fica fora das camadas e vence todos.
+ */
+@layer utilities {
+  :root[data-theme='torneio'] {
+    --color-ground: #16261f;
+    --color-raised: #243a30;
+    --color-sunken: #0e1a15;
+    --color-line: #365245;
+    --color-edge: #7f9f90;
+    --color-ink: #eef3ea;
+    --color-muted: #b3c7ba;
+    --color-focus: #9ad4ff;
+    --color-danger: #ff93a9;
+    --color-ivory: #e6e6d4;
+    --color-cloth: #56705f;
+    --color-board-light: #ebe8d0;
+    --color-board-dark: #6f8f5f;
+    --color-last: #d9b24e;
+  }
+  [data-theme='torneio'] .sheet {
+    --color-ground: #eeeddf;
+    --color-raised: #dddcc9;
+    --color-sunken: #f8f8ef;
+    --color-line: #c9c9b4;
+    --color-edge: #6b7862;
+    --color-ink: #141d17;
+    --color-muted: #4b5a4f;
+    --color-focus: #0b5c9e;
+    --color-danger: #a30f38;
+  }
+  :root[data-theme='meia-noite'] {
+    --color-ground: #141a2c;
+    --color-raised: #232c47;
+    --color-sunken: #0c1120;
+    --color-line: #38446a;
+    --color-edge: #8794bd;
+    --color-ink: #eaeefa;
+    --color-muted: #b2bcd8;
+    --color-focus: #9ad4ff;
+    --color-danger: #ff93a9;
+    --color-ivory: #dde3f0;
+    --color-cloth: #566490;
+    --color-board-light: #dbe1ee;
+    --color-board-dark: #6a7fae;
+    --color-last: #e0b050;
+  }
+  [data-theme='meia-noite'] .sheet {
+    --color-ground: #1f2942;
+    --color-raised: #2f3b5e;
+    --color-sunken: #141b2f;
+    --color-line: #43507a;
+    --color-edge: #8d9ac2;
+    --color-ink: #eaeefa;
+    --color-muted: #b8c2dd;
+    --color-focus: #9ad4ff;
+    --color-danger: #ff93a9;
+    color-scheme: dark;
+  }
+  :root[data-theme='novelo'] {
+    --color-ground: #f7dfe6;
+    --color-raised: #edc5d1;
+    --color-sunken: #fff7f8;
+    --color-line: #dba6b6;
+    --color-edge: #95596c;
+    --color-ink: #33131f;
+    --color-muted: #73404f;
+    --color-focus: #0b5c9e;
+    --color-danger: #a30f38;
+    --color-ivory: #fffaf5;
+    --color-cloth: #a8687d;
+    --color-board-light: #fbe9ec;
+    --color-board-dark: #d08aa2;
+    --color-last: #e8b04a;
+    color-scheme: light;
+  }
+  [data-theme='novelo'] .sheet {
+    --color-ground: #fff7f8;
+    --color-raised: #f6dbe2;
+    --color-sunken: #ffffff;
+    --color-line: #e6bcc8;
+    --color-edge: #95596c;
+    --color-ink: #33131f;
+    --color-muted: #73404f;
+    --color-focus: #0b5c9e;
+    --color-danger: #a30f38;
+  }
+}
+
 /* Lance escrito na notação: mesma letra em lista, título e gráfico. */
 @utility notation {
   font-family: var(--font-display);

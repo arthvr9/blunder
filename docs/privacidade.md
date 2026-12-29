@@ -10,7 +10,7 @@ O Blunder não tem cadastro, anúncios, cookies nem rastreamento. O responsável
 - as partidas que você abriu ou analisou, incluindo nome e rating dos adversários, que são públicos no chess.com
 - as análises e o progresso no treino
 
-Nada disso é enviado para nós. A análise roda no seu próprio computador. PGN colado e partidas contra o coach também não saem do navegador.
+Nada disso é enviado para nós. A análise roda no seu próprio computador. PGN colado e partidas contra o coach também não saem do navegador. Se você colar um CSS próprio em Aparência, ele pode carregar imagens ou fontes de outros sites, e esses sites recebem seu endereço IP.
 
 Para apagar tudo, limpe os dados do site nas configurações do navegador.
 
@@ -52,7 +52,7 @@ Blunder has no sign-up, ads, cookies or tracking. The service is run by [arthvr9
 - the games you opened or analyzed, including opponents' names and ratings, which are public on chess.com
 - your analyses and practice progress
 
-None of this is sent to us. The analysis runs on your own computer. Pasted PGNs and games against the coach don't leave your browser either.
+None of this is sent to us. The analysis runs on your own computer. Pasted PGNs and games against the coach don't leave your browser either. If you paste your own CSS in Appearance, it may load images or fonts from other sites, and those sites get your IP address.
 
 To delete everything, clear the site data in your browser settings.
 

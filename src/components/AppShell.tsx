@@ -14,8 +14,11 @@ export function AppShell() {
     { to: '/coach', label: 'Coach' },
     { to: '/treino', label: t('Treino', 'Practice') },
   ];
+  const onAppearance = pathname.startsWith('/aparencia');
   // A análise de uma partida pertence a Partidas.
-  const current = links.find(({ to }) => to !== '/' && pathname.startsWith(to)) ?? links[0];
+  const current =
+    links.find(({ to }) => to !== '/' && pathname.startsWith(to)) ??
+    (onAppearance ? undefined : links[0]);
   const legal = [
     { label: t('Termos de uso', 'Terms'), path: `/blob/main/docs/termos.md${t('', '#terms-of-service')}` },
     { label: t('Privacidade', 'Privacy'), path: `/blob/main/docs/privacidade.md${t('', '#privacy-policy')}` },
@@ -55,7 +58,7 @@ export function AppShell() {
                 {active && (
                   <span
                     aria-hidden
-                    className="absolute inset-x-2 bottom-0 sm:inset-x-2.5 h-[3px] bg-ivory [view-transition-name:aba]"
+                    className="absolute inset-x-2 bottom-0 sm:inset-x-2.5 h-[3px] bg-ink [view-transition-name:aba]"
                   />
                 )}
               </Link>
@@ -63,6 +66,23 @@ export function AppShell() {
           })}
         </nav>
         <div className="ml-auto flex items-center">
+          <Link
+            to="/aparencia"
+            viewTransition
+            aria-label={t('Aparência', 'Appearance')}
+            title={t('Aparência', 'Appearance')}
+            aria-current={onAppearance ? 'page' : undefined}
+            className="grid size-11 place-items-center rounded-md text-muted -outline-offset-4 hover:text-ink aria-[current]:text-ink max-[24rem]:hidden"
+          >
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              className="size-5 fill-none stroke-current stroke-2 [stroke-linejoin:round]"
+            >
+              <path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.200C13 17 14 15.5 16 15.500h2.500c1.5 0 2.5-1.2 2.5-3C21 7 17 3 12 3Z" />
+              <path d="M7.5 12h.01M10 7.800h.01M15 7.800h.01" className="stroke-[2.5] [stroke-linecap:round]" />
+            </svg>
+          </Link>
           <button
             type="button"
             aria-pressed={sounds}
@@ -108,6 +128,13 @@ export function AppShell() {
         <Outlet />
       </main>
       <footer className="flex flex-wrap gap-x-5 px-3 pt-10 pb-3 text-sm text-muted sm:px-4">
+        <Link
+          to="/aparencia"
+          viewTransition
+          className="py-1 underline decoration-line underline-offset-4 hover:text-ink"
+        >
+          {t('Aparência', 'Appearance')}
+        </Link>
         {legal.map(({ label, path }) => (
           <a
             key={path}
