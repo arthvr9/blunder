@@ -6,6 +6,7 @@ import '@fontsource-variable/besley/index.css';
 import '@fontsource-variable/rosario/index.css';
 
 import { App } from './App';
+import './install';
 import './styles/index.css';
 import './theme';
 
