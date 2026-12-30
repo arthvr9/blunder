@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AdvantageChart } from '@/components/AdvantageChart';
 import { AlternativesList } from '@/components/AlternativesList';
 import { AnalysisTimeline } from '@/components/AnalysisTimeline';
-import { Board } from '@/components/Board';
+import { Board, type BoardMove } from '@/components/Board';
 import { CoachMessage } from '@/components/CoachMessage';
 import { EvalBar } from '@/components/EvalBar';
 import { GameInText } from '@/components/GameInText';
@@ -28,14 +28,13 @@ import {
   type Color,
   type Game,
   type GameReview,
-  type MoveReview,
   type Settings,
 } from '@/types';
 
 import { analyzeNow, cancelAnalysis, useAnalysisQueue } from './queue';
 import { sideOf } from './side';
-
-type PlayedMove = Pick<MoveReview, 'ply' | 'color' | 'san' | 'uci' | 'fenBefore' | 'fenAfter'>;
+import { playMove, toPlayed, type PlayedMove, type Variation } from './variation';
+import { useLiveEval, VariationPanel } from './VariationPanel';
 
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
 const otherSide = (side: Color): Color => (side === 'w' ? 'b' : 'w');
@@ -48,14 +47,7 @@ function playedMoves(pgn: string): PlayedMove[] {
   } catch {
     return []; // a análise falha com a mesma causa e mostra a mensagem
   }
-  return chess.history({ verbose: true }).map((move, index) => ({
-    ply: index + 1,
-    color: move.color,
-    san: move.san,
-    uci: move.lan,
-    fenBefore: move.before,
-    fenAfter: move.after,
-  }));
+  return chess.history({ verbose: true }).map((move, index) => toPlayed(move, index + 1));
 }
 
 /** Relógio de um lado depois do lance `ply`; null quando a partida não tem relógio. */
@@ -84,6 +76,7 @@ export function ReviewScreen({
   const [flipped, setFlipped] = useState(false);
   const [preview, setPreview] = useState<Alternative | null>(null);
   const [pinned, setPinned] = useState<Alternative | null>(null);
+  const [variation, setVariation] = useState<Variation | null>(null);
   // Quem viu a análise rodar vê o gráfico se desenhar; quem abre uma partida pronta, não.
   const [watched] = useState(review === null);
 
@@ -99,10 +92,14 @@ export function ReviewScreen({
   const move = moves[ply - 1];
   const reviewed = review?.moves[ply - 1];
   const alternative = preview ?? pinned;
+  const step = variation?.moves[variation.at - 1];
+  const live = useLiveEval(step);
+  // Uma alternativa da partida é vista de antes do lance jogado; a da variante, de onde se está.
+  const rewound = !step && alternative !== null && move !== undefined;
   const fen =
-    alternative && move
-      ? move.fenBefore
-      : (move?.fenAfter ?? moves[0]?.fenBefore ?? new Chess().fen());
+    step?.fenAfter ??
+    (rewound ? move.fenBefore : (move?.fenAfter ?? moves[0]?.fenBefore ?? new Chess().fen()));
+  const shownPly = variation?.base ?? ply;
   const over = useMemo(() => new Chess(fen).isGameOver(), [fen]);
 
   const userSide = sideOf(game, settings.username);
@@ -119,11 +116,33 @@ export function ReviewScreen({
   const go = (next: number) => {
     setPreview(null);
     setPinned(null);
+    setVariation(null);
     setParams(next === 0 ? {} : { lance: String(next) }, {
       replace: true,
       preventScrollReset: true,
       flushSync: true, // teclas rápidas partem sempre do lance já na tela
     });
+  };
+
+  const play = (played: BoardMove) => {
+    const next = playMove(moves, { from: rewound ? ply - 1 : ply, fen, variation }, played);
+    if (!next.variation) {
+      go(next.ply);
+      return true;
+    }
+    setPreview(null);
+    setPinned(null);
+    setVariation(next.variation);
+    return true;
+  };
+  /** Setas e botões contam os lances da variante; antes do primeiro dela, é a partida. */
+  const goInVariation = (next: number) => {
+    if (!variation || next <= variation.base) {
+      go(next);
+      return;
+    }
+    setPreview(null);
+    setVariation({ ...variation, at: next - variation.base });
   };
 
   const job = queue.jobs.find((queued) => queued.game.id === game.id);
@@ -173,10 +192,16 @@ export function ReviewScreen({
     <PlayerBar
       color={color}
       name={players[color]}
-      clock={clockAt(game, review, ply, color)}
-      active={!over && ply < moves.length && toMove === color}
+      clock={clockAt(game, review, shownPly, color)}
+      active={!over && (step !== undefined || ply < moves.length) && toMove === color}
     />
   );
+  const tryIt = t(
+    'Quer testar outro lance? Mexa as peças no tabuleiro.',
+    'Want to try another move? Move the pieces on the board.',
+  );
+  const shownMove = step ?? (rewound ? undefined : move);
+  const arrow = alternative ?? (step && live.lines[0]);
   const options = reviewed?.alternatives.filter(({ uci }) => uci !== reviewed.uci) ?? [];
 
   return (
@@ -192,7 +217,8 @@ export function ReviewScreen({
           <div className="board-stage">
             <EvalBar
               score={
-                (alternative ? reviewed?.scoreBefore : reviewed?.scoreAfter) ??
+                live.score ??
+                (rewound ? reviewed?.scoreBefore : reviewed?.scoreAfter) ??
                 review?.initialScore ??
                 null
               }
@@ -201,10 +227,12 @@ export function ReviewScreen({
             <Board
               fen={fen}
               orientation={orientation}
-              lastMove={alternative || !move ? null : squares(move.uci)}
-              quality={alternative ? null : reviewed?.quality}
-              arrows={alternative ? [squares(alternative.uci)] : []}
-              silent={alternative !== null}
+              interactive={!over}
+              onMove={play}
+              lastMove={shownMove ? squares(shownMove.uci) : null}
+              quality={step ? live.review?.quality : rewound ? null : reviewed?.quality}
+              arrows={arrow ? [squares(arrow.uci)] : []}
+              silent={rewound}
             />
           </div>
           <div className="flex items-center pl-11.5">
@@ -244,71 +272,92 @@ export function ReviewScreen({
           <div className="grid min-h-0 lg:grid-cols-[minmax(0,1fr)_clamp(12.25rem,18vw,17rem)]">
             {/* O comentário tem altura fixa: trocar de lance não empurra as alternativas. */}
             <div
-              className={`grid min-h-0 gap-3 p-4 lg:pr-3 ${reviewed ? 'lg:grid-rows-[minmax(0,15rem)_auto_1fr]' : 'lg:grid-rows-[minmax(0,1fr)]'}`}
+              className={`grid min-h-0 gap-3 p-4 lg:pr-3 ${step ? 'content-start lg:grid-rows-[auto_minmax(0,15rem)_auto]' : reviewed ? 'lg:grid-rows-[minmax(0,15rem)_auto_1fr]' : 'lg:grid-rows-[minmax(0,1fr)]'}`}
             >
-              <div className="-mr-2 min-h-0 overflow-y-auto overscroll-contain pr-2">
-                {reviewed ? (
-                  <CoachMessage
-                    title={moveLabel(reviewed)}
-                    quality={reviewed.quality}
-                    comment={reviewed.comment}
-                    score={reviewed.scoreAfter}
-                    tip={reviewed.tip}
-                  />
-                ) : review ? (
-                  <div className="grid gap-5">
-                    <CoachMessage title={t('Resumo', 'Summary')} comment={review.summary} />
-                    <Tips
-                      title={
-                        userSide
-                          ? t('Para a próxima', 'For next time')
-                          : t('Para as brancas', 'For white')
-                      }
-                      tips={review.tips[side]}
-                    />
-                  </div>
-                ) : job ? (
-                  <CoachMessage
-                    title={t('Analisando a partida', 'Analyzing the game')}
-                    comment={t(
-                      'Já dá para passar os lances no tabuleiro. Se você for para outra tela, a análise continua.',
-                      'You can already step through the moves. If you go to another screen, the analysis keeps going.',
+              {variation && step ? (
+                <VariationPanel
+                  variation={variation}
+                  step={step}
+                  live={live}
+                  over={over}
+                  onSelect={(at) => goInVariation(variation.base + at)}
+                  onPreview={setPreview}
+                  onPlay={({ uci }) => {
+                    play({ ...squares(uci), promotion: uci[4] as BoardMove['promotion'] });
+                  }}
+                />
+              ) : (
+                <>
+                  <div className="-mr-2 min-h-0 overflow-y-auto overscroll-contain pr-2">
+                    {reviewed ? (
+                      <CoachMessage
+                        title={moveLabel(reviewed)}
+                        quality={reviewed.quality}
+                        comment={reviewed.comment}
+                        score={reviewed.scoreAfter}
+                        tip={reviewed.tip}
+                      />
+                    ) : review ? (
+                      <div className="grid gap-5">
+                        <CoachMessage title={t('Resumo', 'Summary')} comment={review.summary} />
+                        <Tips
+                          title={
+                            userSide
+                              ? t('Para a próxima', 'For next time')
+                              : t('Para as brancas', 'For white')
+                          }
+                          tips={review.tips[side]}
+                        />
+                        <p className="text-sm text-muted">{tryIt}</p>
+                      </div>
+                    ) : job ? (
+                      <CoachMessage
+                        title={t('Analisando a partida', 'Analyzing the game')}
+                        comment={t(
+                          'Já dá para passar os lances no tabuleiro. Se você for para outra tela, a análise continua.',
+                          'You can already step through the moves. If you go to another screen, the analysis keeps going.',
+                        )}
+                        actions={cancel}
+                      />
+                    ) : (
+                      failure || (
+                        <Notice
+                          kind="empty"
+                          title={t('Análise cancelada', 'Analysis canceled')}
+                          action={
+                            <Button
+                              variant="primary"
+                              onClick={() => analyzeNow(game, settings.depth)}
+                            >
+                              {t('Analisar esta partida', 'Analyze this game')}
+                            </Button>
+                          }
+                        >
+                          {t(
+                            'Os lances continuam aí para rever no tabuleiro.',
+                            'The moves are still there to step through on the board.',
+                          )}
+                        </Notice>
+                      )
                     )}
-                    actions={cancel}
-                  />
-                ) : (
-                  failure || (
-                    <Notice
-                      kind="empty"
-                      title={t('Análise cancelada', 'Analysis canceled')}
-                      action={
-                        <Button variant="primary" onClick={() => analyzeNow(game, settings.depth)}>
-                          {t('Analisar esta partida', 'Analyze this game')}
-                        </Button>
-                      }
-                    >
-                      {t(
-                        'Os lances continuam aí para rever no tabuleiro.',
-                        'The moves are still there to step through on the board.',
-                      )}
-                    </Notice>
-                  )
-                )}
-              </div>
-              {reviewed && (
-                <div>
-                  <h2 className="mb-0.5 font-sans text-sm text-muted">
-                    {isError(reviewed.quality) || reviewed.quality === 'inaccuracy'
-                      ? t('Melhor era', 'Better was')
-                      : t('Também dava', 'Also playable')}
-                  </h2>
-                  <AlternativesList
-                    alternatives={options}
-                    selectedUci={pinned?.uci}
-                    onPreview={setPreview}
-                    onSelect={setPinned}
-                  />
-                </div>
+                  </div>
+                  {reviewed && (
+                    <div>
+                      <h2 className="mb-0.5 font-sans text-sm text-muted">
+                        {isError(reviewed.quality) || reviewed.quality === 'inaccuracy'
+                          ? t('Melhor era', 'Better was')
+                          : t('Também dava', 'Also playable')}
+                      </h2>
+                      <AlternativesList
+                        alternatives={options}
+                        selectedUci={pinned?.uci}
+                        onPreview={setPreview}
+                        onSelect={setPinned}
+                      />
+                      <p className="mt-2 text-sm text-muted">{tryIt}</p>
+                    </div>
+                  )}
+                </>
               )}
             </div>
             <section
@@ -316,7 +365,7 @@ export function ReviewScreen({
               className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] border-line max-lg:h-96 max-lg:border-t lg:border-l"
             >
               <div className="min-h-0 py-2 pr-1 pl-2">
-                <MoveList moves={moves} currentPly={ply} onSelectPly={go} />
+                <MoveList moves={moves} currentPly={shownPly} onSelectPly={go} />
               </div>
               <div className="border-t border-line p-2">
                 <Link
@@ -334,12 +383,30 @@ export function ReviewScreen({
         {/* Linha do tempo: os botões, o gráfico e o progresso da análise são a mesma peça. */}
         <div className="z-30 grid gap-2 bg-ground max-lg:sticky max-lg:bottom-0 max-lg:-mx-1 max-lg:px-1 max-lg:py-2 max-sm:[--chart-height:2.75rem] sm:grid-cols-[13.5rem_minmax(0,1fr)] sm:gap-4 lg:col-span-2">
           <div className="grid max-sm:order-last">
-            <MoveNavigator ply={ply} total={moves.length} onChange={go} errors={errors} />
+            <div
+              className={`grid gap-1.5 sm:content-center ${variation ? 'max-sm:grid-cols-[7rem_minmax(0,1fr)]' : ''}`}
+            >
+              <MoveNavigator
+                ply={variation ? variation.base + variation.at : ply}
+                total={variation ? variation.base + variation.moves.length : moves.length}
+                onChange={goInVariation}
+                errors={variation ? [] : errors}
+              />
+              {variation && (
+                <Button
+                  variant="primary"
+                  className="px-3! whitespace-nowrap"
+                  onClick={() => go(ply)}
+                >
+                  {t('Voltar à partida', 'Back to the game')}
+                </Button>
+              )}
+            </div>
           </div>
           {review && !job ? (
             <AdvantageChart
               review={review}
-              currentPly={ply}
+              currentPly={shownPly}
               onSelectPly={go}
               reveal={watched}
             />
