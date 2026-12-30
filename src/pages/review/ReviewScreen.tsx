@@ -261,7 +261,14 @@ export function ReviewScreen({
             <ResultTable game={game} review={review} />
             <div className="mt-1 flex items-baseline justify-between gap-4 text-sm">
               <p className="text-muted">{details}</p>
-              {review && <ShareMove game={game} review={review} ply={ply} className="-mr-2 ml-auto shrink-0 lg:min-h-7 lg:py-0" />}
+              {review && (
+                <ShareMove
+                  game={game}
+                  review={review}
+                  ply={ply}
+                  className="-mr-2 ml-auto shrink-0 lg:min-h-7 lg:py-0"
+                />
+              )}
               <Button
                 variant="ghost"
                 className="-mr-2 shrink-0 lg:min-h-7 lg:py-0"

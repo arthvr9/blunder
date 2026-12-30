@@ -1,6 +1,6 @@
 # Política de privacidade do Blunder
 
-Última atualização: 28 de dezembro de 2026. [English version below.](#privacy-policy)
+Última atualização: 30 de dezembro de 2026. [English version below.](#privacy-policy)
 
 O Blunder não tem cadastro, anúncios, cookies nem rastreamento. O responsável pelo serviço é [arthvr9](https://github.com/arthvr9).
 
@@ -9,10 +9,16 @@ O Blunder não tem cadastro, anúncios, cookies nem rastreamento. O responsável
 - o usuário do chess.com que você digitou e suas preferências
 - as partidas que você abriu ou analisou, incluindo nome e rating dos adversários, que são públicos no chess.com
 - as análises e o progresso no treino
+- a partida em andamento contra o coach
+- uma cópia do site, para ele abrir sem internet
 
 Nada disso é enviado para nós. A análise roda no seu próprio computador. PGN colado e partidas contra o coach também não saem do navegador. Se você colar um CSS próprio em Aparência, ele pode carregar imagens ou fontes de outros sites, e esses sites recebem seu endereço IP.
 
 Para apagar tudo, limpe os dados do site nas configurações do navegador.
+
+## Quando você compartilha um lance
+
+A imagem é montada no seu navegador. O link leva a partida inteira dentro dele: lances, nomes e ratings dos jogadores, data, resultado e o endereço dela no chess.com. Essa parte fica depois do `#` e não chega ao nosso servidor, mas quem receber o link vê tudo isso.
 
 ## O que passa pelo servidor
 
@@ -42,7 +48,7 @@ Se algo mudar, a data no topo muda também, e o histórico fica público no repo
 
 # Privacy policy
 
-Last updated: December 28, 2026.
+Last updated: December 30, 2026.
 
 Blunder has no sign-up, ads, cookies or tracking. The service is run by [arthvr9](https://github.com/arthvr9).
 
@@ -51,10 +57,16 @@ Blunder has no sign-up, ads, cookies or tracking. The service is run by [arthvr9
 - the chess.com username you typed and your preferences
 - the games you opened or analyzed, including opponents' names and ratings, which are public on chess.com
 - your analyses and practice progress
+- your unfinished game against the coach
+- a copy of the site, so it opens offline
 
 None of this is sent to us. The analysis runs on your own computer. Pasted PGNs and games against the coach don't leave your browser either. If you paste your own CSS in Appearance, it may load images or fonts from other sites, and those sites get your IP address.
 
 To delete everything, clear the site data in your browser settings.
+
+## When you share a move
+
+The image is made in your browser. The link carries the whole game inside it: moves, player names and ratings, date, result and its chess.com address. That part comes after the `#` and never reaches our server, but anyone who gets the link can see all of it.
 
 ## What goes through the server
 
