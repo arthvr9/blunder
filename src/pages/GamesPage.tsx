@@ -1,8 +1,8 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import type { GameStatus } from '@/components/GameRow';
-import { Button, buttonClass } from '@/components/ui/Button';
+import { Button } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
 import { Select } from '@/components/ui/Select';
 import {
@@ -19,6 +19,7 @@ import type { Game } from '@/types';
 import { ChangeUser } from './games/ChangeUser';
 import { FirstVisit } from './games/FirstVisit';
 import { GameList } from './games/GameList';
+import { NextStep } from './games/NextStep';
 import { PastePgn } from './games/PastePgn';
 import { QueuePanel } from './games/QueuePanel';
 import { UserForm } from './games/UserForm';
@@ -75,6 +76,13 @@ export function GamesPage() {
   const games = useQuery({
     queryKey: ['games', username, month],
     queryFn: username && month ? () => fetchGames(username, month) : skipToken,
+    ...remote,
+  });
+  // A última partida é do mês mais novo, qualquer que seja o mês na lista.
+  const newest = months.data?.[0];
+  const recent = useQuery({
+    queryKey: ['games', username, newest],
+    queryFn: username && newest ? () => fetchGames(username, newest) : skipToken,
     ...remote,
   });
 
@@ -134,6 +142,16 @@ export function GamesPage() {
     };
   };
 
+  const open = (game: Game) => {
+    client.setQueryData(['game', game.id], game);
+    void saveGame(game);
+  };
+  // Sem internet, vale a última que está salva.
+  const waiting = recent.isPending && !months.isError && months.data?.length !== 0;
+  const latest =
+    recent.data?.games[0] ??
+    (waiting ? undefined : analyzed.find((game) => sideOf(game, username) !== null));
+
   const chosen = showAnalyzed ? ANALYZED : month;
   const options = [
     // Sem os meses, a lista não pode parecer que já mostra as analisadas.
@@ -157,10 +175,7 @@ export function GamesPage() {
           games={shown}
           username={username}
           statusOf={statusOf}
-          onOpen={(game) => {
-            client.setQueryData(['game', game.id], game);
-            void saveGame(game);
-          }}
+          onOpen={open}
         />
       );
     }
@@ -214,6 +229,11 @@ export function GamesPage() {
   return (
     <div className="grid items-start gap-x-10 gap-y-5 pt-2 lg:grid-cols-[19rem_minmax(0,1fr)]">
       {title}
+      {username && (latest || waiting) && (
+        <div className="lg:col-span-2 lg:pb-3">
+          <NextStep username={username} latest={latest} reviewed={reviewed.data} onOpen={open} />
+        </div>
+      )}
       <div className="grid gap-5 lg:sticky lg:top-4">
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <h1 className="text-2xl wrap-anywhere">{username ?? t('Suas partidas', 'Your games')}</h1>
@@ -233,26 +253,15 @@ export function GamesPage() {
         )}
         <QueuePanel depth={depth} />
         <div className="flex flex-wrap items-center gap-x-2">
-          {!idle || next.length > 0 ? (
+          {(!idle || next.length > 0) && (
             // Um botão só: quem usa o teclado não perde o foco quando ele vira "Parar".
-            <Button
-              variant={idle ? 'primary' : 'secondary'}
-              onClick={() => (idle ? enqueue(next, depth) : cancelAnalysis())}
-            >
+            <Button onClick={() => (idle ? enqueue(next, depth) : cancelAnalysis())}>
               {!idle
                 ? t('Parar', 'Stop')
                 : next.length === 1
                   ? t('Analisar a que falta', 'Analyze the last one')
                   : t(`Analisar ${next.length} partidas`, `Analyze ${next.length} games`)}
             </Button>
-          ) : (
-            username &&
-            shown &&
-            reviews.size > 0 && (
-              <Link to="/treino" viewTransition className={buttonClass('primary')}>
-                {t('Treinar meus erros', 'Practice my mistakes')}
-              </Link>
-            )
           )}
           <PastePgn />
         </div>

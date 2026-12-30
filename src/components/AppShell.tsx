@@ -13,6 +13,8 @@ export function AppShell() {
     { to: '/', label: t('Partidas', 'Games') },
     { to: '/coach', label: 'Coach' },
     { to: '/treino', label: t('Treino', 'Practice') },
+    // No celular não cabe na barra: fica no topo de Partidas e no rodapé.
+    { to: '/progresso', label: t('Progresso', 'Progress'), wide: true },
   ];
   const onAppearance = pathname.startsWith('/aparencia');
   // A análise de uma partida pertence a Partidas.
@@ -51,7 +53,7 @@ export function AppShell() {
                 to={link.to}
                 viewTransition
                 aria-current={active ? 'page' : undefined}
-                className="relative flex items-center rounded-md px-2 font-semibold sm:px-2.5 text-muted -outline-offset-4 hover:text-ink aria-[current]:text-ink"
+                className={`relative flex items-center rounded-md px-2 font-semibold sm:px-2.5 text-muted -outline-offset-4 hover:text-ink aria-[current]:text-ink ${link.wide ? 'max-sm:hidden' : ''}`}
               >
                 {link.label}
                 {/* Com nome de transição, o traço desliza de uma aba para a outra. */}
@@ -128,6 +130,13 @@ export function AppShell() {
         <Outlet />
       </main>
       <footer className="flex flex-wrap gap-x-5 px-3 pt-10 pb-3 text-sm text-muted sm:px-4">
+        <Link
+          to="/progresso"
+          viewTransition
+          className="py-1 underline decoration-line underline-offset-4 hover:text-ink sm:hidden"
+        >
+          {t('Progresso', 'Progress')}
+        </Link>
         <Link
           to="/aparencia"
           viewTransition
