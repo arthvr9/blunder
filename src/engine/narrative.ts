@@ -1,9 +1,9 @@
 import { Chess } from 'chess.js';
 
 import { both, type Localized } from '@/i18n';
-import { type AdvantageSpan, type Color, type Game, isError, type MoveReview } from '@/types';
+import { type AdvantageSpan, type Color, type Game, isError, type Motif, type MoveReview } from '@/types';
 
-import { drawReason, type Motif } from './explain';
+import { drawReason } from './explain';
 import { isFlawless, otherSide, winPercent } from './score';
 import { join, map, phrase, type Phrase, picker, SIDE, SIDE_NAME } from './text';
 

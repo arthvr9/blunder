@@ -1,7 +1,7 @@
 import { Chess, type Move, type Square } from 'chess.js';
 
 import { both, type Localized } from '@/i18n';
-import type { Color, MoveQuality, PositionEval, Score } from '@/types';
+import type { Color, Motif, MoveQuality, PositionEval, Score } from '@/types';
 
 import {
   type Balance,
@@ -38,21 +38,6 @@ import {
   SIDE_NAME,
 } from './text';
 
-export type Motif =
-  | 'stalemate'
-  | 'threwDraw'
-  | 'allowedMate'
-  | 'missedMate'
-  | 'hanging'
-  | 'allowedFork'
-  | 'lostMaterial'
-  | 'missedMaterial'
-  | 'missedAttack'
-  | 'missedChance'
-  | 'exposedKing'
-  | 'castling'
-  | 'development'
-  | 'other';
 
 type Problem = { motif: Motif; text: Phrase; tip: Phrase };
 

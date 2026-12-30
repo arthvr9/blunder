@@ -108,7 +108,7 @@ const move = (ply: number, quality: MoveQuality): MoveReview => ({
   quality,
   alternatives: [],
   comment: both('', ''),
-  tip: null,
+  tip: null, motif: null,
   clockSeconds: null,
 });
 

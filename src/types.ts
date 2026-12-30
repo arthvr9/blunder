@@ -56,6 +56,23 @@ export type MoveQuality =
 export const isError = (quality: MoveQuality): boolean =>
   quality === 'mistake' || quality === 'miss' || quality === 'blunder';
 
+/** O que deu errado no lance, para juntar erros parecidos de partidas diferentes. */
+export type Motif =
+  | 'stalemate'
+  | 'threwDraw'
+  | 'allowedMate'
+  | 'missedMate'
+  | 'hanging'
+  | 'allowedFork'
+  | 'lostMaterial'
+  | 'missedMaterial'
+  | 'missedAttack'
+  | 'missedChance'
+  | 'exposedKing'
+  | 'castling'
+  | 'development'
+  | 'other';
+
 export type Alternative = { san: string; uci: string; score: Score; pvSan: string[] };
 
 export type MoveReview = {
@@ -74,6 +91,7 @@ export type MoveReview = {
   alternatives: Alternative[]; // melhores opções da engine; [0] é o melhor lance
   comment: Localized; // o que o lance fez ou perdeu
   tip: Localized | null; // dica prática quando houve erro
+  motif: Motif | null;
   clockSeconds: number | null;
 };
 
@@ -84,7 +102,7 @@ export type AdvantageSpan = { from: number; to: number; side: Color | 'equal' };
 export type RatingEstimate = { value: number; low: number; high: number };
 
 /** Muda quando classificação ou textos mudam: análises de outra versão são descartadas e refeitas. */
-export const REVIEW_VERSION = 2;
+export const REVIEW_VERSION = 3;
 
 export type GameReview = {
   version: number;

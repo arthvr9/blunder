@@ -187,6 +187,7 @@ export function reviewMove(input: {
     }),
     comment,
     tip,
+    motif,
     clockSeconds,
   };
   return { review, motif };

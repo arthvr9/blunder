@@ -61,6 +61,7 @@ describe('brilliant', () => {
       quality: 'brilliant',
       accuracy: 100,
       tip: null,
+      motif: null,
       comment: {
         pt: 'Sacrifica a dama em b8: depois de Nxb8, Rd8# é xeque-mate.',
         en: 'Sacrifices the queen on b8: after Nxb8, Rd8# is checkmate.',

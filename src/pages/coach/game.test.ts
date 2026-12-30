@@ -22,7 +22,7 @@ const review = (fenBefore: string, uci: string, quality: MoveQuality): MoveRevie
   const score = { type: 'cp' as const, value: 0 };
   return {
     ply: 1, color: 'w', san: '', uci, fenBefore, fenAfter: '', scoreBefore: score, scoreAfter: score,
-    winBefore: 50, winAfter: 50, accuracy: 100, quality, alternatives: [], comment: both('', ''), tip: null,
+    winBefore: 50, winAfter: 50, accuracy: 100, quality, alternatives: [], comment: both('', ''), tip: null, motif: null,
     clockSeconds: null,
   };
 };

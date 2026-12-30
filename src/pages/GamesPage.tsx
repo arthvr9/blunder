@@ -259,10 +259,10 @@ export function GamesPage() {
         {idle && toUpdate.length > 0 && (
           <div className="flex flex-wrap items-center text-sm text-muted">
             {toUpdate.length === 1
-              ? t('1 análise antiga, sem rating.', '1 older analysis, no rating.')
+              ? t('1 análise de uma versão anterior.', '1 analysis from an older version.')
               : t(
-                  `${toUpdate.length} análises antigas, sem rating.`,
-                  `${toUpdate.length} older analyses, no rating.`,
+                  `${toUpdate.length} análises de uma versão anterior.`,
+                  `${toUpdate.length} analyses from an older version.`,
                 )}
             <Button variant="ghost" className="-my-2" onClick={() => enqueue(toUpdate, depth)}>
               {t('Atualizar', 'Update')}

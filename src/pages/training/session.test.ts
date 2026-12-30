@@ -9,7 +9,7 @@ const move: MoveReview = {
   ply: 1, color: 'w', san: 'e4', uci: 'e2e4', fenBefore: '', fenAfter: '',
   scoreBefore: { type: 'cp', value: 0 }, scoreAfter: { type: 'cp', value: 0 },
   winBefore: 50, winAfter: 50, accuracy: 0, quality: 'blunder', alternatives: [],
-  comment: both('', ''), tip: null, clockSeconds: null,
+  comment: both('', ''), tip: null, motif: null, clockSeconds: null,
 };
 const item = (gameId: string, ply: number, attempts = 0): TrainingItem => ({
   exercise: { id: `${gameId}:${ply}`, gameId, opponent: 'x', endTime: 0, move },

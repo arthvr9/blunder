@@ -21,7 +21,7 @@ const game = (losses: number[]): MoveReview[] =>
     quality: 'good',
     alternatives: [],
     comment: { pt: '', en: '' },
-    tip: null,
+    tip: null, motif: null,
     clockSeconds: null,
   }));
 const estimate = (losses: number[]) => estimateRating(game(losses), 'w', null);

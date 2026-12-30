@@ -44,7 +44,7 @@ const moves: MoveReview[] = (() => {
         ? [{ san: 'd4', uci: 'd2d4', score: cp(-30), pvSan: ['d4', 'exd4', 'Qxd4'] }]
         : [],
       comment: both('Permite {mate}.', 'Allows mate.'),
-      tip: null,
+      tip: null, motif: null,
       clockSeconds,
     };
   });
