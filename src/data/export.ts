@@ -23,7 +23,7 @@ function evalTag(score: Score): string {
   return `[%eval #${score.winner === 'w' ? '' : '-'}${score.moves}]`;
 }
 
-function clockTag(seconds: number | null): string {
+export function clockTag(seconds: number | null): string {
   if (seconds === null) return '';
   const tenths = Math.round(seconds * 10);
   const two = (n: number) => String(n).padStart(2, '0');

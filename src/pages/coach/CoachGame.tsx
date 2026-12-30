@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Chess } from 'chess.js';
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useReducer, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Board, type BoardArrow, type BoardMove } from '@/components/Board';
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
 import { gameFromPgn, getSettings, saveGame } from '@/data';
 import { chooseMove, evaluate, judgeMove } from '@/engine';
-import { errorText, t, useLang, type Localized } from '@/i18n';
+import { both, errorText, t, useLang, type Localized } from '@/i18n';
 import type { Color, Score } from '@/types';
 
 import { FlipButton } from './FlipButton';
@@ -25,23 +25,27 @@ import {
   currentFen,
   describeOutcome,
   gameToPgn,
-  newGame,
   otherColor,
   outcomeOf,
   pauseBeforeReply,
   phaseOf,
   type CoachAction,
+  type CoachGame as SavedGame,
   type Outcome,
 } from './game';
 import { GameOptions } from './GameOptions';
 import { GameTable } from './GameTable';
 import { hintFor } from './hint';
+import { lineNote, lineOf, nextInLine } from './lines';
 import { usePreference } from './preferences';
 import { strengthName, useStrength } from './StrengthControl';
+import { useThinking } from './useThinking';
 
 type CoachGameProps = {
-  startFen: string;
-  userColor: Color;
+  /** Partida nova ou a que estava guardada. */
+  saved: SavedGame;
+  /** Recebe a partida a cada mudança; null quando ela acaba. */
+  onSave: (game: SavedGame | null) => void;
   onRestart: () => void;
   onLeave: () => void;
 };
@@ -49,16 +53,15 @@ type CoachGameProps = {
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
 
 function finalScore({ winner, reason }: Outcome): Score | null {
-  if (reason === 'resign') return null;
+  if (reason === 'resign' || (reason === 'time' && winner)) return null;
   return winner ? { type: 'mate', moves: 0, winner } : { type: 'cp', value: 0 };
 }
 
-export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGameProps) {
+export function CoachGame({ saved, onSave, onRestart, onLeave }: CoachGameProps) {
   useLang();
   const navigate = useNavigate();
-  const [game, dispatch] = useReducer(coachReducer, null, () =>
-    newGame(startFen, userColor, Date.now()),
-  );
+  const [game, dispatch] = useReducer(coachReducer, saved);
+  const { userColor, clock } = game;
   const [strength, setStrength] = useStrength();
   const [showBar, setShowBar] = usePreference('coach-barra', 'sim');
   const [flipped, setFlipped] = useState(false);
@@ -77,8 +80,36 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
   );
   const last = game.moves.at(-1);
   const pause = pauseBeforeReply(game);
+  const nextSan = nextInLine(game);
+  const lineMove = useMemo(
+    () => (nextSan ? new Chess(fen).move(nextSan).lan : null),
+    [fen, nextSan],
+  );
   const lastByUser = game.moves.findLast((move) => move.color === userColor);
   const review = lastByUser?.review ?? null;
+
+  // O relógio do usuário só corre na vez dele: não corre com o coach avaliando, avisando ou jogando.
+  const thinking = useThinking(phase === 'user' && clock ? clock.left[userColor] : null, fen, () =>
+    dispatch({ type: 'spend', ms: Infinity }),
+  );
+  /** Desconta o tempo pensado até aqui. Vem antes de toda ação. Devolve false se o tempo acabou. */
+  const spend = (): boolean => {
+    const ms = thinking.take();
+    dispatch({ type: 'spend', ms });
+    return !clock || ms < clock.left[userColor];
+  };
+
+  const store = useEffectEvent((ms: number) =>
+    onSave(outcome ? null : coachReducer(game, { type: 'spend', ms })),
+  );
+  // Também a cada segundo pensado: fechar a página no meio do lance não devolve o tempo gasto.
+  useEffect(() => store(thinking.elapsed()), [game, thinking.seconds]);
+  useEffect(() => {
+    // Voltar pelo navegador pode trazer a página congelada: recarrega a partida guardada.
+    const back = (event: PageTransitionEvent) => event.persisted && location.reload();
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   // O trabalho da engine segue a fase. Voltar, desistir, reiniciar ou sair muda a fase ou
   // desmonta a tela, e a limpeza cancela o que estava em andamento.
@@ -91,18 +122,25 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
         const judged = await judgeMove(last.fenBefore, last.uci, { signal });
         if (!signal.aborted) dispatch({ type: 'judged', fen, review: judged });
       } else {
-        const [uci] = await Promise.all([
-          chooseMove(fen, strength, signal),
+        const start = performance.now();
+        const choose = async () => {
+          const uci = lineMove ?? (await chooseMove(fen, strength, signal));
+          return { uci, ms: performance.now() - start };
+        };
+        const [{ uci, ms }] = await Promise.all([
+          choose(),
           new Promise((resolve) => setTimeout(resolve, pause)),
         ]);
-        if (!signal.aborted) dispatch({ type: 'reply', fen, uci });
+        if (signal.aborted) return;
+        dispatch({ type: 'spend', ms }); // a pausa é para a pessoa ler: não sai do relógio do coach
+        dispatch({ type: 'reply', fen, uci });
       }
     };
     work().catch(() => {
       if (!signal.aborted) setEngineFailed(true);
     });
     return () => controller.abort();
-  }, [phase, fen, last, pause, strength, engineFailed]);
+  }, [phase, fen, last, pause, strength, engineFailed, lineMove]);
 
   const total = game.moves.length;
   const ply = lookBack?.total === total ? lookBack.ply : total;
@@ -119,11 +157,15 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
     staleTime: Infinity,
     networkMode: 'always',
   });
-  const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings, networkMode: 'always' });
+  const settings = useQuery({
+    queryKey: ['settings'],
+    queryFn: getSettings,
+    networkMode: 'always',
+  });
   const fresh = evaluation.isPlaceholderData ? undefined : evaluation.data;
 
   const hintLevel = live && phase === 'user' && hintRequest?.fen === fen ? hintRequest.level : null;
-  const bestUci = live ? fresh?.lines[0]?.pv[0] : undefined;
+  const bestUci = live ? (lineMove ?? fresh?.lines[0]?.pv[0]) : undefined;
   const hint = useMemo(() => (bestUci ? hintFor(fen, bestUci) : null), [fen, bestUci]);
   const shownHint = hintLevel ? hint : null;
 
@@ -131,11 +173,13 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
     setEngineFailed(false);
     setOptions(false);
     setLookBack(null);
+    spend();
     dispatch(action);
   };
   const play = (move: BoardMove) => {
     if (phase !== 'user') return false;
     setLookBack(null);
+    if (!spend()) return false;
     dispatch({ type: 'play', move });
     return true;
   };
@@ -195,13 +239,19 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
       <PlayerBar
         color={color}
         name={isUser ? (settings.data?.username ?? t('Você', 'You')) : 'Coach'}
-        clock={null}
+        clock={
+          clock &&
+          (isUser ? (thinking.seconds ?? clock.left[color] / 1000) : clock.left[color] / 1000)
+        }
         active={active}
       >
         {!isUser && <span className="truncate text-muted">{strengthName(strength)}</span>}
       </PlayerBar>
     );
   };
+
+  const note = lineNote(game);
+  const line = lineOf(game.line);
 
   const message = () => {
     if (!live) {
@@ -226,7 +276,9 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
           kind="error"
           title={t('O coach travou', 'The coach froze')}
           action={
-            <Button onClick={() => setEngineFailed(false)}>{t('Tentar de novo', 'Try again')}</Button>
+            <Button onClick={() => setEngineFailed(false)}>
+              {t('Tentar de novo', 'Try again')}
+            </Button>
           }
         >
           {t('Sua partida continua como estava.', 'Your game is still right where it was.')}
@@ -237,7 +289,7 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
       const { title, text } = describeOutcome(outcome, game);
       return <CoachMessage title={t(title)} comment={text} />;
     }
-    if (hintLevel && evaluation.isError) {
+    if (hintLevel && !hint && evaluation.isError) {
       return (
         <Notice
           kind="error"
@@ -270,14 +322,20 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
       );
     }
     if (phase === 'judging' && last) {
-      return <CoachMessage title={moveLabel(last)} comment={`${describeMove(last.san)}.`} pending />;
+      return (
+        <CoachMessage title={moveLabel(last)} comment={`${describeMove(last.san)}.`} pending />
+      );
     }
     if (lastByUser && review) {
       return (
         <CoachMessage
           title={moveLabel(lastByUser)}
           quality={review.quality}
-          comment={review.comment}
+          comment={
+            note
+              ? both(`${review.comment.pt} ${note.pt}`, `${review.comment.en} ${note.en}`)
+              : review.comment
+          }
           score={review.scoreAfter}
           tip={review.tip}
         />
@@ -290,10 +348,17 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
             ? t('Você joga de brancas', 'You’re playing white')
             : t('Você joga de pretas', 'You’re playing black')
         }
-        comment={t(
-          'Arraste a peça, ou toque nela e depois na casa. Na dúvida, peça uma dica.',
-          'Drag a piece, or tap it and then a square. Not sure? Ask for a hint.',
-        )}
+        comment={
+          line
+            ? t(
+                `Abertura do treino: ${line.name.pt}. O coach segue a linha com você. Não lembra o lance? Peça uma dica.`,
+                `Opening practice: ${line.name.en}. The coach follows the line with you. Forgot the move? Ask for a hint.`,
+              )
+            : t(
+                'Arraste a peça, ou toque nela e depois na casa. Na dúvida, peça uma dica.',
+                'Drag a piece, or tap it and then a square. Not sure? Ask for a hint.',
+              )
+        }
       />
     );
   };
@@ -308,12 +373,12 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
               {t('Analisar esta partida', 'Analyze this game')}
             </Button>
           )}
-          <Button onClick={onRestart}>
-            {t('Jogar de novo', 'Play again')}
-          </Button>
-          {outcome.reason === 'resign' ? (
+          <Button onClick={onRestart}>{t('Jogar de novo', 'Play again')}</Button>
+          {outcome.reason === 'resign' || outcome.reason === 'time' ? (
             <Button variant="ghost" onClick={() => act({ type: 'resume' })}>
-              {t('Continuar a partida', 'Keep playing')}
+              {outcome.reason === 'time'
+                ? t('Continuar sem relógio', 'Keep playing, no clock')
+                : t('Continuar a partida', 'Keep playing')}
             </Button>
           ) : (
             <Button variant="ghost" onClick={() => act({ type: 'undo' })}>
@@ -326,11 +391,7 @@ export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGame
     if (phase === 'warning') {
       return (
         <>
-          <Button
-            variant="primary"
-            className="max-sm:px-3!"
-            onClick={() => act({ type: 'undo' })}
-          >
+          <Button variant="primary" className="max-sm:px-3!" onClick={() => act({ type: 'undo' })}>
             {t('Voltar o lance', 'Take it back')}
           </Button>
           <Button className="max-sm:px-3!" onClick={() => act({ type: 'accept' })}>
