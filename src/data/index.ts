@@ -30,7 +30,9 @@ async function request<T>(username: string, path: string): Promise<T> {
   if (!/^[\w-]+$/.test(user)) {
     throw new ApiError(both('Nome de usuário inválido. Use só letras, números, "_" e "-".', 'Invalid username. Use only letters, numbers, "_" and "-".'), 400);
   }
-  const offline = both('O servidor não respondeu. Tente de novo em instantes.', 'The server did not respond. Try again in a moment.');
+  const offline = navigator.onLine === false
+    ? both('Você está sem internet. O que já foi analisado continua disponível aqui.', 'You are offline. Everything you already analyzed is still here.')
+    : both('O servidor não respondeu. Tente de novo em instantes.', 'The server did not respond. Try again in a moment.');
   const response = await fetch(`/api/players/${user}/${path}`).catch(() => {
     throw new ApiError(offline, 0);
   });

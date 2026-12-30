@@ -18,6 +18,10 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('./pages/ReviewPage')).ReviewPage }),
       },
       {
+        path: '/ver',
+        lazy: async () => ({ Component: (await import('./pages/SharedPage')).SharedPage }),
+      },
+      {
         path: '/coach',
         lazy: async () => ({ Component: (await import('./pages/CoachPage')).CoachPage }),
       },

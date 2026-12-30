@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 
 import { setLang, t, useLang } from '@/i18n';
+import { useInstall } from '@/install';
 
 import { setSoundsOn, soundsOn } from './sound';
 
 export function AppShell() {
   const lang = useLang();
+  const install = useInstall();
   const { pathname } = useLocation();
   const [sounds, setSounds] = useState(soundsOn);
   const links = [
@@ -135,6 +137,15 @@ export function AppShell() {
         >
           {t('Aparência', 'Appearance')}
         </Link>
+        {install && (
+          <button
+            type="button"
+            onClick={install}
+            className="py-1 underline decoration-line underline-offset-4 hover:text-ink"
+          >
+            {t('Instalar no aparelho', 'Install the app')}
+          </button>
+        )}
         {legal.map(({ label, path }) => (
           <a
             key={path}
