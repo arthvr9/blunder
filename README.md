@@ -13,14 +13,18 @@ it's live at [blunder.lat](https://blunder.lat), in english and portuguese.
 ## what it does
 
 - **goes through every move**, with a comment, a tip and up to three better options drawn on the board
+- **answers your "what if"**: move any piece during the analysis and stockfish replies right there
 - **tells you what kind of move it was**, from brilliant and tricky to missed win and blunder. brilliants are rare on purpose, you gotta earn them
 - **shows who was winning and when**, so you can see exactly where it all went wrong
 - **guesses the rating you played at** in that one game. it's a guess, one game says very little, so it comes with a range
-- **has a coach to play against**, as weak or strong as you want. if you mess up badly it stops, explains and lets you take the move back
+- **keeps track of how you're doing**: rating and accuracy over time, the mistakes you keep repeating and how each opening goes for you
+- **has a coach to play against**, as weak or strong as you want, with or without a clock. if you mess up badly it stops, explains and lets you take the move back. it can also drill an opening with you
 - **turns your own mistakes into puzzles**, so you can stop making the same ones (in theory)
+- **shares a move** as an image or a link. the whole game fits in the link, so nothing gets uploaded
 - **lets you draw arrows on the board**, right click and drag to plan your next moves. left click clears them
 - **looks however you want**, with six piece sets (one of them is kittens), four themes and a box for your own css
 - **exports the game as pgn**, with the marks, evals and comments, so you can open it on lichess or wherever
+- **installs on your phone** and works offline, except for grabbing new games
 
 you can also pick up any position from a game and keep playing it against the coach, or paste a pgn if the game isn't from chess.com.
 

@@ -153,7 +153,8 @@ export function reviewMove(input: {
       previous !== null &&
       wastedChance(previous.review.quality, 100 - previous.review.winBefore, winBefore, winAfter) &&
       !harmsItself(move, after, previous.review),
-    inBook: opening !== undefined,
+    // O livro tem até o mate do louco, mas quem dá mate merece mais que "teoria".
+    inBook: opening !== undefined && !(after.score.type === 'mate' && after.score.moves === 0),
   });
   const { comment, tip, motif } = explainMove({
     move,
