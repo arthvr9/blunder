@@ -2,6 +2,7 @@
 import { Chess } from 'chess.js';
 
 import type { BoardMove } from '@/components/Board';
+import { clockTag } from '@/data/export';
 import { both, t, type Localized } from '@/i18n';
 import { isError, type Color, type MoveReview } from '@/types';
 
@@ -12,7 +13,13 @@ export type PlayedMove = {
   fenBefore: string;
   fenAfter: string;
   review: MoveReview | null; // só os lances do usuário são julgados
+  clock: number | null; // o que sobrou no relógio de quem jogou, em ms, já com o acréscimo
 };
+
+/** Em segundos. */
+export type TimeControl = { base: number; increment: number };
+/** `left` em ms. Só muda por `spend`, então uma partida salva está sempre com o relógio parado. */
+export type Clock = TimeControl & { left: Record<Color, number> };
 
 export type CoachGame = {
   startFen: string;
@@ -22,6 +29,9 @@ export type CoachGame = {
   /** O usuário viu o aviso sobre o último lance e quis seguir assim. */
   accepted: boolean;
   resigned: boolean;
+  clock: Clock | null;
+  /** Abertura em treino (id em lines.ts). */
+  line: string | null;
 };
 
 export type CoachAction =
@@ -29,6 +39,8 @@ export type CoachAction =
   // `fen` é a posição para a qual a engine calculou: resposta atrasada não casa e é ignorada.
   | { type: 'judged'; fen: string; review: MoveReview }
   | { type: 'reply'; fen: string; uci: string }
+  /** Desconta o tempo de quem está na vez. Zerou, perdeu. */
+  | { type: 'spend'; ms: number }
   | { type: 'accept' }
   | { type: 'undo' }
   | { type: 'resign' }
@@ -38,18 +50,33 @@ export type Phase = 'user' | 'judging' | 'warning' | 'replying' | 'over';
 
 export type Outcome = {
   winner: Color | null;
-  reason: 'mate' | 'stalemate' | 'material' | 'repetition' | 'fifty' | 'resign';
+  reason: 'mate' | 'stalemate' | 'material' | 'repetition' | 'fifty' | 'resign' | 'time';
 };
 
 export const otherColor = (color: Color): Color => (color === 'w' ? 'b' : 'w');
 
-export function newGame(startFen: string, userColor: Color, startedAt: number): CoachGame {
-  return { startFen, userColor, startedAt, moves: [], accepted: false, resigned: false };
+export function newGame(
+  startFen: string,
+  userColor: Color,
+  startedAt: number,
+  { time = null, line = null }: { time?: TimeControl | null; line?: string | null } = {},
+): CoachGame {
+  const full = (time?.base ?? 0) * 1000;
+  return {
+    startFen,
+    userColor,
+    startedAt,
+    moves: [],
+    accepted: false,
+    resigned: false,
+    clock: time && { ...time, left: { w: full, b: full } },
+    line,
+  };
 }
 
 export const currentFen = (game: CoachGame): string => game.moves.at(-1)?.fenAfter ?? game.startFen;
 
-const moveOf = (uci: string) => ({
+export const moveOf = (uci: string) => ({
   from: uci.slice(0, 2),
   to: uci.slice(2, 4),
   promotion: uci[4],
@@ -70,7 +97,17 @@ export function outcomeOf(game: CoachGame): Outcome | null {
   if (chess.isInsufficientMaterial()) return { winner: null, reason: 'material' };
   if (chess.isThreefoldRepetition()) return { winner: null, reason: 'repetition' };
   if (chess.isDrawByFiftyMoves()) return { winner: null, reason: 'fifty' };
+  const turn = chess.turn();
+  if (game.clock && game.clock.left[turn] <= 0) {
+    return { winner: canMate(chess, otherColor(turn)) ? otherColor(turn) : null, reason: 'time' };
+  }
   return null;
+}
+
+/** Rei sozinho, ou só com um bispo ou cavalo, não dá mate: aí o tempo esgotado do outro empata. */
+function canMate(chess: Chess, color: Color): boolean {
+  const army = chess.board().flat().filter((piece) => piece?.color === color && piece.type !== 'k');
+  return army.length > 1 || army.some((piece) => piece && !'bn'.includes(piece.type));
 }
 
 export function phaseOf(game: CoachGame): Phase {
@@ -90,10 +127,22 @@ export function pauseBeforeReply(game: CoachGame): number {
   return quality === 'best' || quality === 'good' || quality === 'book' ? 2000 : 3500;
 }
 
-function addMove(game: CoachGame, move: { from: string; to: string; promotion?: string }): CoachGame {
+export function addMove(game: CoachGame, move: { from: string; to: string; promotion?: string }): CoachGame {
   const { color, san, lan, before, after } = new Chess(currentFen(game)).move(move);
-  const played = { color, san, uci: lan, fenBefore: before, fenAfter: after, review: null };
-  return { ...game, moves: [...game.moves, played], accepted: false };
+  const clock = game.clock && {
+    ...game.clock,
+    left: { ...game.clock.left, [color]: game.clock.left[color] + game.clock.increment * 1000 },
+  };
+  const played = {
+    color,
+    san,
+    uci: lan,
+    fenBefore: before,
+    fenAfter: after,
+    review: null,
+    clock: clock && clock.left[color],
+  };
+  return { ...game, moves: [...game.moves, played], accepted: false, clock };
 }
 
 export const canUndo = (game: CoachGame): boolean =>
@@ -112,10 +161,16 @@ export function coachReducer(game: CoachGame, action: CoachAction): CoachGame {
       return action.fen === currentFen(game) && phaseOf(game) === 'replying'
         ? addMove(game, moveOf(action.uci))
         : game;
+    case 'spend': {
+      if (!game.clock || phaseOf(game) === 'over') return game;
+      const turn = new Chess(currentFen(game)).turn();
+      const left = Math.max(0, game.clock.left[turn] - action.ms);
+      return { ...game, clock: { ...game.clock, left: { ...game.clock.left, [turn]: left } } };
+    }
     case 'accept':
       return { ...game, accepted: true };
     case 'undo': {
-      // Volta até a vez do usuário, tirando também a resposta do coach.
+      // Volta até a vez do usuário, tirando também a resposta do coach. O tempo gasto não volta.
       const index = game.moves.findLastIndex((move) => move.color === game.userColor);
       if (index < 0) return game;
       return { ...game, moves: game.moves.slice(0, index), accepted: false, resigned: false };
@@ -123,13 +178,18 @@ export function coachReducer(game: CoachGame, action: CoachAction): CoachGame {
     case 'resign':
       return phaseOf(game) === 'over' ? game : { ...game, resigned: true };
     case 'resume':
-      return { ...game, resigned: false };
+      // Quem perdeu por tempo só tem como continuar sem relógio.
+      return {
+        ...game,
+        resigned: false,
+        clock: outcomeOf({ ...game, resigned: false })?.reason === 'time' ? null : game.clock,
+      };
   }
 }
 
 type OutcomeText = { title: Localized; text: Localized };
 
-const DRAWS: Record<Exclude<Outcome['reason'], 'mate' | 'resign' | 'stalemate'>, OutcomeText> = {
+const DRAWS: Record<Exclude<Outcome['reason'], 'mate' | 'resign' | 'stalemate' | 'time'>, OutcomeText> = {
   material: {
     title: both('Empate por falta de peças', 'Draw: not enough pieces'),
     text: both(
@@ -162,6 +222,29 @@ export function describeOutcome({ winner, reason }: Outcome, game: CoachGame): O
         'Analyze the game to see where it turned, or pick it up where you left off.',
       ),
     };
+  }
+  if (reason === 'time') {
+    if (winner === game.userColor) {
+      return {
+        title: both('O tempo do coach acabou. Você venceu', 'The coach ran out of time. You won'),
+        text: both('Você administrou melhor o relógio.', 'You handled the clock better.'),
+      };
+    }
+    return winner
+      ? {
+          title: both('Seu tempo acabou. O coach venceu', 'You ran out of time. The coach won'),
+          text: both(
+            'Dá para continuar desta posição sem relógio, ou analisar a partida para ver onde o tempo foi embora.',
+            'You can keep playing from here without a clock, or analyze the game to see where the time went.',
+          ),
+        }
+      : {
+          title: both('Empate: o tempo acabou', 'Draw: time ran out'),
+          text: both(
+            'Quem ainda tinha tempo não tem peças para dar mate, então ninguém vence.',
+            'The side with time left doesn’t have enough pieces to checkmate, so nobody wins.',
+          ),
+        };
   }
   if (reason === 'mate') {
     return winner === game.userColor
@@ -225,13 +308,22 @@ const TERMINATION: Record<Outcome['reason'], string> = {
   material: 'Game drawn by insufficient material',
   repetition: 'Game drawn by repetition',
   fifty: 'Game drawn by 50-move rule',
+  time: 'won on time',
 };
+
+/** "600" ou "180+2", como o chess.com escreve. */
+export const timeText = ({ base, increment }: TimeControl): string =>
+  increment ? `${base}+${increment}` : String(base);
 
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
 /** PGN da partida. A data é a do início, para o mesmo jogo gerar sempre o mesmo texto. */
 export function gameToPgn(game: CoachGame, username: string | null): string {
-  const chess = replay(game); // com posição própria, o chess.js já grava SetUp e FEN
+  const chess = new Chess(game.startFen); // com posição própria, o chess.js já grava SetUp e FEN
+  for (const { uci, clock } of game.moves) {
+    chess.move(moveOf(uci));
+    if (game.clock && clock !== null) chess.setComment(clockTag(clock / 1000));
+  }
   const outcome = outcomeOf(game);
   const user = username ?? t('Você', 'You');
   const date = new Date(game.startedAt);
@@ -252,10 +344,13 @@ export function gameToPgn(game: CoachGame, username: string | null): string {
           : '0-1',
     UTCDate: utcDay.replaceAll('-', '.'),
     UTCTime: utcTime,
+    ...(game.clock && { TimeControl: timeText(game.clock) }),
     ...(outcome ? {
           Termination: outcome.winner
             ? `${players[outcome.winner]} ${TERMINATION[outcome.reason]}`
-            : TERMINATION[outcome.reason],
+            : outcome.reason === 'time'
+              ? 'Game drawn by timeout vs insufficient material'
+              : TERMINATION[outcome.reason],
         } : {}),
   };
   for (const [key, value] of Object.entries(headers)) chess.setHeader(key, value);
