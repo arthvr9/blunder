@@ -32,8 +32,7 @@ export type CoachAction =
   | { type: 'accept' }
   | { type: 'undo' }
   | { type: 'resign' }
-  | { type: 'resume' }
-  | { type: 'restart'; startedAt: number };
+  | { type: 'resume' };
 
 export type Phase = 'user' | 'judging' | 'warning' | 'replying' | 'over';
 
@@ -125,8 +124,6 @@ export function coachReducer(game: CoachGame, action: CoachAction): CoachGame {
       return phaseOf(game) === 'over' ? game : { ...game, resigned: true };
     case 'resume':
       return { ...game, resigned: false };
-    case 'restart':
-      return newGame(game.startFen, game.userColor, action.startedAt);
   }
 }
 

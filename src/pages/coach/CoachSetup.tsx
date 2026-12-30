@@ -16,7 +16,9 @@ import { GameTable } from './GameTable';
 import { usePreference } from './preferences';
 import { StrengthControl, strengthName, useStrength } from './StrengthControl';
 
-export function CoachSetup({ onStart }: { onStart: (color: Color) => void }) {
+export type ColorChoice = Color | 'sorteio';
+
+export function CoachSetup({ onStart }: { onStart: (choice: ColorChoice) => void }) {
   useLang();
   const formId = useId();
   const [color, setColor] = usePreference('coach-cor', 'w');
@@ -46,7 +48,11 @@ export function CoachSetup({ onStart }: { onStart: (color: Color) => void }) {
           name={settings.data?.username ?? t('Você', 'You')}
           clock={null}
           active={false}
-        />
+        >
+          {color === 'sorteio' && (
+            <span className="text-muted">{t('cor sorteada ao começar', 'color drawn at the start')}</span>
+          )}
+        </PlayerBar>
       }
       controls={
         <div className="flex">
@@ -61,8 +67,7 @@ export function CoachSetup({ onStart }: { onStart: (color: Color) => void }) {
         className="grid max-w-[36rem] content-start gap-8 p-4 lg:p-6"
         onSubmit={(event) => {
           event.preventDefault();
-          if (color === 'w' || color === 'b') onStart(color);
-          else onStart(Math.random() < 0.5 ? 'w' : 'b');
+          onStart(color === 'w' || color === 'b' ? color : 'sorteio');
         }}
       >
         <div className="grid gap-3">

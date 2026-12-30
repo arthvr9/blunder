@@ -39,7 +39,12 @@ import { hintFor } from './hint';
 import { usePreference } from './preferences';
 import { strengthName, useStrength } from './StrengthControl';
 
-type CoachGameProps = { startFen: string; userColor: Color; onLeave: () => void };
+type CoachGameProps = {
+  startFen: string;
+  userColor: Color;
+  onRestart: () => void;
+  onLeave: () => void;
+};
 
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
 
@@ -48,7 +53,7 @@ function finalScore({ winner, reason }: Outcome): Score | null {
   return winner ? { type: 'mate', moves: 0, winner } : { type: 'cp', value: 0 };
 }
 
-export function CoachGame({ startFen, userColor, onLeave }: CoachGameProps) {
+export function CoachGame({ startFen, userColor, onRestart, onLeave }: CoachGameProps) {
   useLang();
   const navigate = useNavigate();
   const [game, dispatch] = useReducer(coachReducer, null, () =>
@@ -303,7 +308,7 @@ export function CoachGame({ startFen, userColor, onLeave }: CoachGameProps) {
               {t('Analisar esta partida', 'Analyze this game')}
             </Button>
           )}
-          <Button onClick={() => act({ type: 'restart', startedAt: Date.now() })}>
+          <Button onClick={onRestart}>
             {t('Jogar de novo', 'Play again')}
           </Button>
           {outcome.reason === 'resign' ? (
@@ -431,7 +436,7 @@ export function CoachGame({ startFen, userColor, onLeave }: CoachGameProps) {
         onStrength={setStrength}
         showBar={showBar === 'sim'}
         onShowBar={(show) => setShowBar(show ? 'sim' : 'nao')}
-        onRestart={() => act({ type: 'restart', startedAt: Date.now() })}
+        onRestart={onRestart}
         onLeave={onLeave}
         onResign={outcome ? undefined : () => act({ type: 'resign' })}
       />
